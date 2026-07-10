@@ -267,6 +267,9 @@
     }
     function compactBlockEdit(existingEdits,key,blockId,baselineBlockId){const next=new Map(existingEdits||[]);if(blockId===baselineBlockId)next.delete(key);else next.set(key,blockId);return next;}
     function selectCheckpoint(manifest,records,validator){if(!manifest||typeof manifest!=='object')return null;const valid=typeof validator==='function'?validator:value=>typeof value==='string';for(const generation of [manifest.active,manifest.previous]){if(!generation)continue;const record=records instanceof Map?records.get(generation):records&&records[generation];if(record&&valid(record.payload))return{generation,payload:record.payload,recovered:generation!==manifest.active};}return null;}
+    function transferBetween(sourceSlots,destinationSlots,sourceIndex,getMaxStack){const source=cloneSlots(sourceSlots),destination=cloneSlots(destinationSlots),stack=source[sourceIndex];if(!stack)return{ok:false,source:cloneSlots(sourceSlots),destination:cloneSlots(destinationSlots),moved:0};let remaining=stack.count,max=Math.max(1,(getMaxStack||(()=>64))(stack.id)||1);for(const slot of destination){if(!slot||slot.id!==stack.id||slot.count>=max)continue;const amount=Math.min(remaining,max-slot.count);slot.count+=amount;remaining-=amount;if(!remaining)break;}for(let i=0;i<destination.length&&remaining;i++){if(destination[i])continue;const amount=Math.min(remaining,max);destination[i]=Object.assign({id:stack.id,count:amount},Number.isFinite(stack.durability)?{durability:stack.durability}:{});remaining-=amount;}const moved=stack.count-remaining;source[sourceIndex]=remaining?Object.assign({id:stack.id,count:remaining},Number.isFinite(stack.durability)?{durability:stack.durability}:{}):null;return{ok:moved>0,source,destination,moved};}
+    function computeMotionSubsteps(dx,dy,dz,maxDistance){const limit=Math.max(.01,Number(maxDistance)||.25),steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx||0),Math.abs(dy||0),Math.abs(dz||0))/limit));return{steps,dx:(dx||0)/steps,dy:(dy||0)/steps,dz:(dz||0)/steps};}
+    function distributeStack(slots,cursor,indices,getMaxStack){const next=cloneSlots(slots),held=cursor&&Number.isInteger(cursor.id)&&cursor.count>0?{...cursor}:null;if(!held)return{slots:next,cursor:null,moved:0};const unique=[...new Set(indices||[])].filter(index=>Number.isInteger(index)&&index>=0&&index<next.length),max=Math.max(1,(getMaxStack||(()=>64))(held.id)||1);let moved=0,progress=true;while(held.count>0&&progress){progress=false;for(const index of unique){const slot=next[index];if(slot&&slot.id!==held.id||slot&&slot.count>=max)continue;if(slot)slot.count++;else next[index]=Object.assign({id:held.id,count:1},Number.isFinite(held.durability)?{durability:held.durability}:{});held.count--;moved++;progress=true;if(!held.count)break;}}return{slots:next,cursor:held.count?held:null,moved};}
 
     return {
         hashString,
@@ -289,6 +292,9 @@
         transferStack,
         planChunkRing,
         compactBlockEdit,
-        selectCheckpoint
+        selectCheckpoint,
+        transferBetween,
+        computeMotionSubsteps,
+        distributeStack
     };
 });

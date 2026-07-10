@@ -169,6 +169,9 @@ test('stack splitting and range transfers preserve exact item counts', () => {
 });
 
 test('inventory transactions preserve tool durability metadata',()=>{const slots=[{id:110,count:1,durability:17},null],clone=Core.cloneSlots(slots);assert.deepEqual(clone,slots);const moved=Core.transferStack(slots,0,[1],()=>1);assert.equal(moved.slots[1].durability,17);});
+test('cross-container shift transfer is atomic and preserves overflow',()=>{const source=[{id:4,count:10}],destination=[{id:4,count:60},null],moved=Core.transferBetween(source,destination,0,()=>64);assert.equal(moved.moved,10);assert.deepEqual(moved.source,[null]);assert.deepEqual(moved.destination,[{id:4,count:64},{id:4,count:6}]);const full=Core.transferBetween(source,[{id:3,count:64}],0,()=>64);assert.equal(full.ok,false);assert.deepEqual(full.source,source);});
+test('motion substeps never exceed a quarter block during a hitch',()=>{const motion=Core.computeMotionSubsteps(1.35,-10,0,.25);assert.equal(motion.steps,40);assert.ok(Math.abs(motion.dx)<=.25&&Math.abs(motion.dy)<=.25);assert.equal(motion.dy*motion.steps,-10);});
+test('drag distribution conserves counts and skips incompatible slots',()=>{const result=Core.distributeStack([null,{id:2,count:2},{id:3,count:4}],{id:2,count:7},[0,1,2,0],()=>4);assert.deepEqual(result.slots,[{id:2,count:4},{id:2,count:4},{id:3,count:4}]);assert.deepEqual(result.cursor,{id:2,count:1});assert.equal(result.moved,6);});
 
 test('streaming ring is bounded, deterministic, and supports thousand-block travel', () => {
     const atSpawn=Core.planChunkRing(8,8,7,128,128,0,0),far=Core.planChunkRing(71,8,7,128,128,4,0);

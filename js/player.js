@@ -214,9 +214,9 @@ function updatePlayer(dt) {
 
     // Move Y
     const impactVelocity = game.player.vy;
-    const newY = game.player.y + game.player.vy * dt;
-    if(!aabbOverlapsSolid(playerAABB(game.player.x, newY, game.player.z))) {
-        game.player.y = newY;
+    const verticalMotion=CandyCore.computeMotionSubsteps(0,game.player.vy*dt,0,.25);let verticalCollision=false;
+    for(let step=0;step<verticalMotion.steps;step++){const candidateY=game.player.y+verticalMotion.dy;if(aabbOverlapsSolid(playerAABB(game.player.x,candidateY,game.player.z))){verticalCollision=true;break;}game.player.y=candidateY;}
+    if(!verticalCollision) {
         game.player.onGround = false;
     } else {
         if(game.player.vy < 0) {
@@ -386,6 +386,8 @@ function removeFromSlot(slot) {
 
 let cursorStackX = window.innerWidth * 0.5;
 let cursorStackY = window.innerHeight * 0.5;
+const inventoryDrag={active:false,indices:new Set(),suppressClick:false};
+document.addEventListener('mouseup',()=>{if(!inventoryDrag.active)return;inventoryDrag.active=false;if(inventoryDrag.indices.size>1&&game.cursorStack){const result=CandyCore.distributeStack(game.inventory,game.cursorStack,[...inventoryDrag.indices],getItemMaxStack);game.inventory=result.slots;game.cursorStack=result.cursor;inventoryDrag.suppressClick=result.moved>0;if(result.moved){updateInventoryUI();updateHotbar();scheduleSaveGame();}}inventoryDrag.indices.clear();});
 
 function updateCursorStackPosition(x, y) {
     cursorStackX = x;
@@ -578,7 +580,8 @@ function updateInventoryUI() {
         slot.addEventListener('click', (event) => {
             // Click handling for game.inventory
             const slotIdx = parseInt(slot.dataset.slot);
-            if(event.shiftKey&&game.inventory[slotIdx]){const destinations=slotIdx<9?Array.from({length:27},(_,n)=>n+9):Array.from({length:9},(_,n)=>n);const moved=CandyCore.transferStack(game.inventory,slotIdx,destinations,getItemMaxStack);if(moved.ok)game.inventory=moved.slots;updateInventoryUI();updateHotbar();scheduleSaveGame();return;}
+            if(inventoryDrag.suppressClick){inventoryDrag.suppressClick=false;event.preventDefault();return;}
+            if(event.shiftKey&&game.inventory[slotIdx]){if(game.chestOpen&&game.chestPos){const chest=getChestState(game.chestPos),moved=CandyCore.transferBetween(game.inventory,chest.slots,slotIdx,getItemMaxStack);if(moved.ok){game.inventory=moved.source;chest.slots=moved.destination;renderChestUI();}}else{const destinations=slotIdx<9?Array.from({length:27},(_,n)=>n+9):Array.from({length:9},(_,n)=>n),moved=CandyCore.transferStack(game.inventory,slotIdx,destinations,getItemMaxStack);if(moved.ok)game.inventory=moved.slots;}updateInventoryUI();updateHotbar();scheduleSaveGame();return;}
             if(game.cursorStack === null) {
                 if(game.inventory[slotIdx]) {
                     game.cursorStack = game.inventory[slotIdx];
@@ -607,6 +610,7 @@ function updateInventoryUI() {
             updateHotbar();
             if(typeof scheduleSaveGame === 'function') scheduleSaveGame();
         });
+        slot.addEventListener('mousedown',event=>{if(event.button===0&&game.cursorStack){inventoryDrag.active=true;inventoryDrag.indices.clear();inventoryDrag.indices.add(Number(slot.dataset.slot));event.preventDefault();}});slot.addEventListener('mouseenter',()=>{if(inventoryDrag.active)inventoryDrag.indices.add(Number(slot.dataset.slot));});
         slot.addEventListener('contextmenu',event=>{event.preventDefault();const slotIdx=Number(slot.dataset.slot),held=game.inventory[slotIdx];if(!game.cursorStack&&held){const split=CandyCore.splitStack(held);game.cursorStack=split.cursor;game.inventory[slotIdx]=split.slot;}else if(game.cursorStack){if(!held){game.inventory[slotIdx]={id:game.cursorStack.id,count:1};game.cursorStack.count--;}else if(held.id===game.cursorStack.id&&held.count<getItemMaxStack(held.id)){held.count++;game.cursorStack.count--;}if(game.cursorStack.count<=0)game.cursorStack=null;}updateInventoryUI();updateHotbar();scheduleSaveGame();});
         slot.addEventListener('dblclick',()=>{const held=game.inventory[i];if(!held)return;const max=getItemMaxStack(held.id);for(let j=0;j<game.inventory.length&&held.count<max;j++){if(j===i||!game.inventory[j]||game.inventory[j].id!==held.id)continue;const take=Math.min(max-held.count,game.inventory[j].count);held.count+=take;game.inventory[j].count-=take;if(game.inventory[j].count===0)game.inventory[j]=null;}updateInventoryUI();updateHotbar();scheduleSaveGame();});
         grid.appendChild(slot);
