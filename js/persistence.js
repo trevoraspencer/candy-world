@@ -1,8 +1,9 @@
 'use strict';
 
+const EVIDENCE_SLOT=new URLSearchParams(location.search).get('evidenceSlot');
 let ACTIVE_WORLD_SLOT=localStorage.getItem('candy-world-active-slot')||'slot-1';
 function saveKeyForSlot(slot){return slot==='slot-1'?'candy-world-save-v2':'candy-world-save-v2-'+slot;}
-let SAVE_KEY=saveKeyForSlot(ACTIVE_WORLD_SLOT),SAVE_BACKUP_KEY=SAVE_KEY+'-backup';
+let SAVE_KEY=EVIDENCE_SLOT?'candy-world-evidence-'+EVIDENCE_SLOT.replace(/[^a-z0-9_-]/gi,'').slice(0,24):saveKeyForSlot(ACTIVE_WORLD_SLOT),SAVE_BACKUP_KEY=SAVE_KEY+'-backup';
 function selectWorldSlot(slot){if(!/^slot-[1-3]$/.test(slot))return false;ACTIVE_WORLD_SLOT=slot;SAVE_KEY=saveKeyForSlot(slot);SAVE_BACKUP_KEY=SAVE_KEY+'-backup';game.worldSlot=slot;localStorage.setItem('candy-world-active-slot',slot);loadedSave=null;preloadedSave=null;saveLoadAttempted=false;return true;}
 // Older builds stored the save under this accidental all-asterisks key.
 // loadSavedGame() migrates it to SAVE_KEY once, so existing saves survive.
@@ -81,7 +82,7 @@ function blockEditKey(x, y, z) {
 }
 
 function recordBlockEdit(x, y, z, blockId) {
-    game.modifiedBlocks.set(blockEditKey(x, y, z), blockId);
+    const key=blockEditKey(x,y,z),baseline=generateChunk(x>>4,z>>4)[blockIndex(x&15,y,z&15)];game.modifiedBlocks=CandyCore.compactBlockEdit(game.modifiedBlocks,key,blockId,baseline);
     scheduleSaveGame();
 }
 

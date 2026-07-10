@@ -262,6 +262,11 @@
         return{ok:moved>0,slots:next,moved};
     }
 
+    function planChunkRing(centerX,centerZ,radius,worldWidth,worldDepth,velocityX,velocityZ) {
+        const planned=[];for(let dz=-radius;dz<=radius;dz++)for(let dx=-radius;dx<=radius;dx++){const cx=centerX+dx,cz=centerZ+dz;if(cx<0||cz<0||cx>=worldWidth||cz>=worldDepth)continue;planned.push({cx,cz,score:dx*dx+dz*dz-((velocityX||0)*dx+(velocityZ||0)*dz)*.25});}planned.sort((a,b)=>a.score-b.score||a.cz-b.cz||a.cx-b.cx);return planned;
+    }
+    function compactBlockEdit(existingEdits,key,blockId,baselineBlockId){const next=new Map(existingEdits||[]);if(blockId===baselineBlockId)next.delete(key);else next.set(key,blockId);return next;}
+
     return {
         hashString,
         mixSeed,
@@ -280,6 +285,8 @@
         propagateBounded,
         advanceQuestState,
         splitStack,
-        transferStack
+        transferStack,
+        planChunkRing,
+        compactBlockEdit
     };
 });

@@ -10,6 +10,7 @@ async function readActiveWorldRaw(){return localStorage.getItem(SAVE_KEY)||await
 
 function initializeWorldSlotPicker(){
     const picker=document.getElementById('world-slot');picker.value=ACTIVE_WORLD_SLOT;
+    if(EVIDENCE_SLOT){picker.disabled=true;refreshWorldSlotSummary();return;}
     picker.addEventListener('change',()=>{selectWorldSlot(picker.value);refreshWorldSlotSummary();});
     document.getElementById('delete-world').addEventListener('click',async()=>{
         if(!hasValidLocalSave()&&!await CandyDB.read(SAVE_KEY))return;

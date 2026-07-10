@@ -66,11 +66,14 @@ async function loadWorld() {
     // Generate all chunks — yield based on elapsed wall time so the
     // loading bar animates smoothly without paying a setTimeout clamp
     // (~4ms) on every chunk.
-    const totalChunks = WORLD_CX * WORLD_CZ;
+    const legacy=game.generatorVersion<2,focusX=preloadedSave?.player?.x||128,focusZ=preloadedSave?.player?.z||128,focusCx=Math.floor(focusX/16),focusCz=Math.floor(focusZ/16);
+    const startupRadius=game.chunkStreaming.activeRadius,minCx=legacy?0:Math.max(0,focusCx-startupRadius),maxCx=legacy?LEGACY_WORLD_CX-1:Math.min(WORLD_CX-1,focusCx+startupRadius);
+    const minCz=legacy?0:Math.max(0,focusCz-startupRadius),maxCz=legacy?LEGACY_WORLD_CZ-1:Math.min(WORLD_CZ-1,focusCz+startupRadius);
+    const totalChunks=(maxCx-minCx+1)*(maxCz-minCz+1);
     let generated = 0;
     let lastYield = performance.now();
-    for(let cz = 0; cz < WORLD_CZ; cz++) {
-        for(let cx = 0; cx < WORLD_CX; cx++) {
+    for(let cz = minCz; cz <= maxCz; cz++) {
+        for(let cx = minCx; cx <= maxCx; cx++) {
             game.chunks.set(chunkKey(cx, cz), generateChunk(cx, cz));
             generated++;
             if(performance.now() - lastYield > 16 && generated < totalChunks - 1) {
@@ -87,7 +90,7 @@ async function loadWorld() {
     loadText.textContent = 'Planting candy trees...';
     loadbar.style.width = '50%';
     await new Promise(r => setTimeout(r, 10));
-    generateTrees();
+    generateTrees(minCx*16,(maxCx+1)*16,minCz*16,(maxCz+1)*16);
     loadbar.style.width = '55%';
     await new Promise(r => setTimeout(r, 10));
 
@@ -100,7 +103,7 @@ async function loadWorld() {
     if(!existingSave) prepareFreshSpawn(spawn);
 
     loadText.textContent = 'Sprinkling biome details...';
-    if(!existingSave || existingSave.generatorVersion >= 2) generateBiomeProps(spawn.bestX, spawn.bestZ);
+    if(!existingSave || existingSave.generatorVersion >= 2) generateBiomeProps(spawn.bestX,spawn.bestZ,minCx*16,(maxCx+1)*16,minCz*16,(maxCz+1)*16);
 
     loadText.textContent = 'Spawning creatures...';
     loadbar.style.width = '57%';
@@ -144,11 +147,9 @@ async function loadWorld() {
     loadText.textContent = 'Building meshes...';
     let meshed = 0;
     lastYield = performance.now();
-    for(let cz = 0; cz < WORLD_CZ; cz++) {
-        for(let cx = 0; cx < WORLD_CX; cx++) {
-            meshChunk(cx, cz);
+    for(const key of game.chunks.keys()) {
+            const cx=Math.floor(key/WORLD_CZ),cz=key%WORLD_CZ;meshChunk(cx,cz);
             meshed++;
-        }
     }
     game.dirtyChunks.clear();
     loadText.textContent = 'Positioning your explorer...';

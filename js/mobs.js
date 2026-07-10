@@ -719,12 +719,11 @@ function trySpawnMobAt(x, z, mobTypes) {
 
 function getChunkOrderFromCenter(cx0, cz0) {
     const chunks = [];
-    for (let cz = 0; cz < WORLD_CZ; cz++) {
-        for (let cx = 0; cx < WORLD_CX; cx++) {
+    for (const key of game.chunks.keys()) {
+            const cx=Math.floor(key/WORLD_CZ),cz=key%WORLD_CZ;
             const dx = cx - cx0;
             const dz = cz - cz0;
             chunks.push({ cx, cz, dist: dx * dx + dz * dz });
-        }
     }
     chunks.sort((a, b) => a.dist - b.dist);
     return chunks;

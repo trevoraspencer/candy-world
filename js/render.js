@@ -8,6 +8,7 @@ let fps = 0;
 let fpsTimer = 0;
 let debugTimer = 0;
 let simulationAccumulator=0;
+const frameTimeSamples=[];
 const ENABLE_PERF_LOGS = false;
 const visibleOpaqueChunks = [];
 const visibleWaterChunks = [];
@@ -24,6 +25,7 @@ function render(now) {
     game.lastTime = now;
     game.gameTime += dt;
     frameCount++;
+    frameTimeSamples.push(frameDt*1000);if(frameTimeSamples.length>600)frameTimeSamples.shift();if(perfFrameCount%120===0&&frameTimeSamples.length){const sorted=frameTimeSamples.slice().sort((a,b)=>a-b),pick=p=>sorted[Math.min(sorted.length-1,Math.floor(sorted.length*p))];document.documentElement.dataset.frameStats=[pick(.5).toFixed(2),pick(.95).toFixed(2),pick(.99).toFixed(2),fps].join(',');}
     fpsTimer += frameDt;
     if(fpsTimer >= 1) { fps = frameCount; frameCount = 0; fpsTimer = 0; }
     updateTutorial(dt);
@@ -129,12 +131,13 @@ function render(now) {
         if(!miningActive) { game.breakProgress = 0; game.breakingBlock = null; }
     }
     updateBreakOverlay(miningActive && game.targetBlock && !game.inventoryOpen && !game.tradeTarget && !game.petPanelOpen && !game.questPanelOpen && !game.craftingTableOpen && !game.furnaceOpen && !game.controlsOverlayOpen && game.breakProgress > 0);
+    updateChunkStreaming();
 
     // Remesh dirty game.chunks (max 4 per frame for perf)
     performance.mark('remesh_start');
     let remeshed = 0;
-    for(const key of game.dirtyChunks) {
-        if(remeshed >= 4) break;
+    if(perfFrameCount%4===0)for(const key of game.dirtyChunks) {
+        if(remeshed >= 1) break;
         const cx = (key / WORLD_CZ) | 0;
         const cz = key - cx * WORLD_CZ;
         meshChunk(cx, cz);

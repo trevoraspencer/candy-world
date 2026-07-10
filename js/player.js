@@ -264,6 +264,7 @@ function updatePlayer(dt) {
         trackBiomeVisit(currentBiome);
     }
     if(typeof trackStructureDiscovery==='function')trackStructureDiscovery();
+    const savedMove=game.persistenceMovement;savedMove.elapsed+=dt;if(savedMove.elapsed>=1&&((game.player.x-savedMove.x)**2+(game.player.z-savedMove.z)**2)>=.25){savedMove.x=game.player.x;savedMove.z=game.player.z;savedMove.elapsed=0;scheduleSaveGame();}
 }
 
 // ====== INVENTORY SYSTEM ======

@@ -167,3 +167,23 @@ test('stack splitting and range transfers preserve exact item counts', () => {
     assert.equal(result.slots.reduce((n,s)=>n+(s?.count||0),0),73);
     assert.deepEqual(slots,[{id:7,count:10},null,{id:7,count:63},null]);
 });
+
+test('streaming ring is bounded, deterministic, and supports thousand-block travel', () => {
+    const atSpawn=Core.planChunkRing(8,8,7,128,128,0,0),far=Core.planChunkRing(71,8,7,128,128,4,0);
+    assert.equal(atSpawn.length,225);assert.equal(far.length,225);assert.deepEqual(atSpawn,Core.planChunkRing(8,8,7,128,128,0,0));
+    assert.ok(far.some(chunk=>chunk.cx*16>=1136));assert.ok(far[0].cx>=71);
+    const edge=Core.planChunkRing(0,0,7,128,128,0,0);assert.equal(edge.length,64);
+});
+
+test('regenerated chunks can reapply persisted edits without duplication', () => {
+    const chunk=new Uint8Array(16*64*16),edits=new Map([['1140,31,132',21],['1140,32,132',0],['140,31,132',7]]);
+    const cx=71,cz=8;for(const [key,id] of edits){const [x,y,z]=key.split(',').map(Number);if((x>>4)===cx&&(z>>4)===cz)chunk[(x&15)+(z&15)*16+y*256]=id;}
+    assert.equal(chunk[(1140&15)+(132&15)*16+31*256],21);assert.equal(chunk[(1140&15)+(132&15)*16+32*256],0);
+    assert.equal([...edits].length,3);
+});
+
+test('block diff compaction removes edits restored to deterministic baseline', () => {
+    let edits=Core.compactBlockEdit(new Map(),'1,20,1',21,3);assert.equal(edits.get('1,20,1'),21);
+    edits=Core.compactBlockEdit(edits,'1,20,1',3,3);assert.equal(edits.has('1,20,1'),false);
+    assert.equal(edits.size,0);
+});

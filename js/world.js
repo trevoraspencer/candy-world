@@ -67,7 +67,7 @@ function rebuildLightSources() {
             }
         }
     }
-    for(let z = 0; z < WORLD_D; z++) for(let x = 0; x < WORLD_W; x++) updateSkyHeightColumn(x, z);
+    for(const key of game.chunks.keys()){const cx=Math.floor(key/WORLD_CZ),cz=key%WORLD_CZ;for(let z=cz*16;z<cz*16+16;z++)for(let x=cx*16;x<cx*16+16;x++)updateSkyHeightColumn(x,z);}
 }
 
 function updateSkyHeightColumn(x, z) {
@@ -118,16 +118,16 @@ function smoothstep(edge0, edge1, x) {
 }
 
 function getCoastFactor(wx, wz) {
-    const edgeDist = Math.min(wx, wz, WORLD_W - 1 - wx, WORLD_D - 1 - wz);
+    const extent=game.generatorVersion<2?256:WORLD_W,edgeDist = Math.min(wx, wz, extent - 1 - wx, extent - 1 - wz);
     const coastNoise = fbm2D(wx * 0.018 + 900, wz * 0.018 + 900, 4);
     const coastlineDepth = 40 + Math.floor(coastNoise * 24);
     return clamp01(1 - edgeDist / coastlineDepth);
 }
 
 function generateBiomeMap() {
-    game.biomeMap = new Uint8Array(WORLD_W * WORLD_D);
-    for(let z = 0; z < WORLD_D; z++) {
-        for(let x = 0; x < WORLD_W; x++) {
+    const extent=game.generatorVersion<2?256:0;game.biomeMap=extent?new Uint8Array(extent*extent):null;
+    for(let z = 0; z < extent; z++) {
+        for(let x = 0; x < extent; x++) {
             const coastFactor = getCoastFactor(x, z);
             const temp = fbm2D(x * 0.008, z * 0.008, 3);
             const moist = fbm2D(x * 0.006 + 500, z * 0.006 + 500, 3);
@@ -137,7 +137,7 @@ function generateBiomeMap() {
             else if(temp < 0.4 && moist > 0.5) biome = BIOME_MOUNTAINS;
             else if(temp < 0.4 && moist < 0.4) biome = game.generatorVersion >= 2 ? BIOME_PLAINS : BIOME_DEEP_DARK;
             else biome = BIOME_PLAINS;
-            game.biomeMap[z * WORLD_W + x] = biome;
+            game.biomeMap[z * extent + x] = biome;
         }
     }
 }
@@ -147,7 +147,9 @@ function getBiome(wx, wz) {
     wx = Math.floor(wx);
     wz = Math.floor(wz);
     if(wx < 0 || wx >= WORLD_W || wz < 0 || wz >= WORLD_D) return BIOME_PLAINS;
-    return game.biomeMap[wz * WORLD_W + wx];
+    if(game.generatorVersion<2&&game.biomeMap&&wx<256&&wz<256)return game.biomeMap[wz*256+wx];
+    const temp=fbm2D(wx*.008,wz*.008,3),moist=fbm2D(wx*.006+500,wz*.006+500,3),coast=getCoastFactor(wx,wz);
+    if(coast>.18)return BIOME_BEACH;if(temp>.55&&moist>.5)return BIOME_FOREST;if(temp<.4&&moist>.5)return BIOME_MOUNTAINS;return BIOME_PLAINS;
 }
 
 function getTerrainHeight(wx, wz, biome) {
@@ -335,9 +337,9 @@ function placeTree(wx, wz, h, biome) {
     }
 }
 
-function generateTrees() {
-    for(let wz = 2; wz < WORLD_D - 2; wz++) {
-        for(let wx = 2; wx < WORLD_W - 2; wx++) {
+function generateTrees(minX=2,maxX=WORLD_W-2,minZ=2,maxZ=WORLD_D-2) {
+    for(let wz = Math.max(2,minZ); wz < Math.min(WORLD_D-2,maxZ); wz++) {
+        for(let wx = Math.max(2,minX); wx < Math.min(WORLD_W-2,maxX); wx++) {
             const biome = getBiome(wx, wz);
             const r = hash2D(wx * 47 + 12345, wz * 91 + 67890);
             let density;
@@ -389,9 +391,9 @@ function placeBiomeProp(wx, wz, h, biome, variant) {
     }
 }
 
-function generateBiomeProps(spawnX, spawnZ) {
+function generateBiomeProps(spawnX, spawnZ,minX=3,maxX=WORLD_W-3,minZ=3,maxZ=WORLD_D-3) {
     game.biomePropCounts = [0,0,0,0,0];
-    for(let wz=3; wz<WORLD_D-3; wz++) for(let wx=3; wx<WORLD_W-3; wx++) {
+    for(let wz=Math.max(3,minZ); wz<Math.min(WORLD_D-3,maxZ); wz++) for(let wx=Math.max(3,minX); wx<Math.min(WORLD_W-3,maxX); wx++) {
         const dx=wx-spawnX, dz=wz-spawnZ;
         if(dx*dx+dz*dz < 15*15) continue;
         const biome = getBiome(wx,wz);

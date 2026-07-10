@@ -4,7 +4,8 @@
 const BIOME_FOREST = 0, BIOME_MOUNTAINS = 1, BIOME_DEEP_DARK = 2, BIOME_PLAINS = 3, BIOME_BEACH = 4;
 
 // ====== WORLD CONSTANTS ======
-const WORLD_CX = 16, WORLD_CZ = 16; // 16x16 chunks
+const LEGACY_WORLD_CX=16,LEGACY_WORLD_CZ=16;
+const WORLD_CX = 128, WORLD_CZ = 128; // streamed 2048×2048 generator-v2 world
 const CHUNK_W = 16, CHUNK_H = 64, CHUNK_D = 16;
 const WORLD_W = WORLD_CX * CHUNK_W; // 256
 const WORLD_D = WORLD_CZ * CHUNK_D; // 256
@@ -39,6 +40,7 @@ const game = {
     modifiedBlocks: new Map(), // "x,y,z" -> block id, recorded after initial generation
     lightSources: new Map(), // "x,y,z" -> normalized block-light strength
     skyHeightMap: new Uint8Array(WORLD_W * WORLD_D),
+    chunkStreaming:{activeRadius:3,prefetchRadius:7,maxLoaded:260,pending:new Set(),lastCenterX:-1,lastCenterZ:-1},
 
     // Player state
     player: {
@@ -48,6 +50,7 @@ const game = {
         onGround: false,
         width: 0.6, height: 1.8
     },
+    persistenceMovement:{x:128,z:128,elapsed:0},
     playerHealth: 20, // 0-20, displayed as 10 hearts
     playerHunger: 20, // 0-20, displayed as 10 icons
     survival: {

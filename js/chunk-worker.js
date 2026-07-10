@@ -1,0 +1,12 @@
+'use strict';
+self.game={generatorVersion:2,worldSeed:'candy-default'};
+importScripts('core.js','noise.js');
+const AIR=0,STONE=1,DIRT=2,GRASS=3,SAND=4,WATER=5,SNOW=8,IRON_ORE=9,GOLD_ORE=10,LAPIS_ORE=11,REDSTONE_ORE=12,DIAMOND_ORE=13,NETHERITE_ORE=14,BEDROCK=25,DARK_STONE=28;
+const CHUNK_H=64,WATER_LEVEL=20,WORLD_W=2048;
+function clamp01(t){return Math.max(0,Math.min(1,t));}function smoothstep(a,b,x){const t=clamp01((x-a)/(b-a));return t*t*(3-2*t);}
+function coast(x,z){const edge=Math.min(x,z,WORLD_W-1-x,WORLD_W-1-z),depth=40+Math.floor(fbm2D(x*.018+900,z*.018+900,4)*24);return clamp01(1-edge/depth);}
+function biome(x,z){const c=coast(x,z),temp=fbm2D(x*.008,z*.008,3),moist=fbm2D(x*.006+500,z*.006+500,3);if(c>.18)return 4;if(temp>.55&&moist>.5)return 0;if(temp<.4&&moist>.5)return 1;return 3;}
+function height(x,z,b){const n=fbm2D(x*.015,z*.015,3);if(b===0)return Math.floor(28+n*12);if(b===1)return Math.floor(35+n*25);if(b===3)return Math.floor(30+n*5);const c=smoothstep(.18,1,coast(x,z)),d=fbm2D(x*.035+1200,z*.035+1200,3),s=fbm2D(x*.07+1700,z*.07+1700,2),dune=WATER_LEVEL+3+d*4+s*1.5,shore=WATER_LEVEL-1+d*2+s,ocean=WATER_LEVEL-9+d*4;return Math.floor(c<.45?dune+(shore-dune)*(c/.45):shore+(ocean-shore)*((c-.45)/.55));}
+function index(x,y,z){return x+z*16+y*256;}
+function generate(cx,cz){const data=new Uint8Array(16*CHUNK_H*16),ox=cx*16,oz=cz*16;for(let lz=0;lz<16;lz++)for(let lx=0;lx<16;lx++){const x=ox+lx,z=oz+lz,b=biome(x,z),h=height(x,z,b),surface=b===4?SAND:b===1?SNOW:GRASS,filler=b===4?SAND:DIRT;for(let y=0;y<CHUNK_H;y++){let block=y===0?BEDROCK:y<h-4?STONE:y<h?filler:y===h?surface:y<=WATER_LEVEL?WATER:AIR;if(y>2&&y<h-2&&(block===STONE||block===DIRT)){const tunnel=noise3D(x*.042+33,y*.061+77,z*.042+115),detail=noise3D(x*.086+211,y*.074+19,z*.086+307),entry=noise2D(x*.028+1401,z*.028+1709);if((tunnel>.66&&detail>.43)||(entry>.79&&y>h-10&&tunnel>.57))block=AIR;}if(block===STONE){if(y<46&&noise3D(x*.08,y*.08,z*.08)>.72)block=IRON_ORE;else if(y<30&&noise3D(x*.06+100,y*.06,z*.06+100)>.77)block=GOLD_ORE;else if(y<26&&noise3D(x*.05+200,y*.05,z*.05+200)>.79)block=LAPIS_ORE;else if(y<18&&noise3D(x*.05+300,y*.05,z*.05+300)>.81)block=REDSTONE_ORE;else if(y<14&&noise3D(x*.04+400,y*.04,z*.04+400)>.83)block=DIAMOND_ORE;else if(y<7&&noise3D(x*.03+500,y*.03,z*.03+500)>.86)block=NETHERITE_ORE;}data[index(lx,y,lz)]=block;}}return data;}
+self.onmessage=event=>{const {cx,cz,seed,version}=event.data;game.worldSeed=seed;game.generatorVersion=version;const data=generate(cx,cz);self.postMessage({cx,cz,data},[data.buffer]);};
