@@ -427,6 +427,7 @@ function updateCursorStackUI() {
 }
 
 // ====== HUD RENDERING ======
+function appendDurabilityBar(container,slot){if(!slot||!isToolItem(slot.id))return;const max=getToolMaxDurability(slot.id),value=Number.isFinite(slot.durability)?slot.durability:max,bar=document.createElement('span');bar.className='durability-bar';bar.style.setProperty('--durability',String(value/max));bar.title=value+' / '+max+' durability';container.appendChild(bar);}
 function updateHotbar() {
     const hotbar = document.getElementById('hotbar');
     hotbar.innerHTML = '';
@@ -448,6 +449,7 @@ function updateHotbar() {
                 cnt.textContent = game.inventory[i].count;
                 slot.appendChild(cnt);
             }
+            appendDurabilityBar(slot,game.inventory[i]);
         }
         slot.addEventListener('click', () => {
             game.selectedSlot = i;
@@ -552,8 +554,10 @@ function updateHunger() {
 function updateInventoryUI() {
     const grid = document.getElementById('inv-grid');
     grid.innerHTML = '';
+    const creativeTools=document.getElementById('creative-inventory-tools');creativeTools.hidden=!game.creativeMode;const search=document.getElementById('creative-search').value.trim().toLowerCase(),category=document.getElementById('creative-category').value;
     const slotCount = game.inventory.length;
     for(let i = 0; i < slotCount; i++) {
+        const candidate=game.inventory[i];if(game.creativeMode&&candidate){const name=(BLOCK_NAMES[candidate.id]||'').toLowerCase(),matchesCategory=category==='all'||category==='blocks'&&candidate.id<=LAST_BLOCK||category==='tools'&&isToolItem(candidate.id)||category==='food'&&isTreatItem(candidate.id)||category==='materials'&&candidate.id>LAST_BLOCK&&!isToolItem(candidate.id)&&!isTreatItem(candidate.id);if(search&&!name.includes(search)||!matchesCategory)continue;}
         const slot = document.createElement('button');slot.type='button';slot.setAttribute('role','gridcell');slot.setAttribute('aria-label','Inventory slot '+(i+1)+(game.inventory[i]?' '+game.inventory[i].count+' '+BLOCK_NAMES[game.inventory[i].id]:' empty'));
         slot.className = 'inv-slot';
         slot.dataset.slot = i;
@@ -569,6 +573,7 @@ function updateInventoryUI() {
                 cnt.textContent = game.inventory[i].count;
                 slot.appendChild(cnt);
             }
+            appendDurabilityBar(slot,game.inventory[i]);
         }
         slot.addEventListener('click', (event) => {
             // Click handling for game.inventory
@@ -608,6 +613,7 @@ function updateInventoryUI() {
     }
     updateCursorStackUI();
 }
+document.getElementById('creative-search').addEventListener('input',updateInventoryUI);document.getElementById('creative-category').addEventListener('change',updateInventoryUI);
 
 // ====== CREATIVE MODE SYSTEM ======
 function toggleCreativeMode() {

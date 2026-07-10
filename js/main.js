@@ -148,7 +148,7 @@ async function loadWorld() {
     let meshed = 0;
     lastYield = performance.now();
     for(const key of game.chunks.keys()) {
-            const cx=Math.floor(key/WORLD_CZ),cz=key%WORLD_CZ;meshChunk(cx,cz);
+            const cx=Math.floor(key/WORLD_CZ),cz=key%WORLD_CZ;if(legacy||Math.max(Math.abs(cx-focusCx),Math.abs(cz-focusCz))<=2)meshChunk(cx,cz);
             meshed++;
     }
     game.dirtyChunks.clear();

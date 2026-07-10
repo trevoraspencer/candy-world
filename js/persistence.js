@@ -108,7 +108,7 @@ function isValidItemId(itemId) {
 function sanitizeInventorySlot(slot) {
     if(!isSaveObject(slot) || !isValidItemId(slot.id) || !Number.isInteger(slot.count) || slot.count <= 0) return null;
     const maxStack = typeof getItemMaxStack === 'function' ? getItemMaxStack(slot.id) : 64;
-    return { id: slot.id, count: Math.min(slot.count, maxStack) };
+    const clean={ id: slot.id, count: Math.min(slot.count, maxStack) };if(typeof isToolItem==='function'&&isToolItem(slot.id)){const max=getToolMaxDurability(slot.id);clean.durability=clampNumber(Number(slot.durability)||max,1,max);}return clean;
 }
 
 function sanitizePetName(name, type) {

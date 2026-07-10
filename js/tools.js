@@ -44,6 +44,8 @@ function getToolTier(toolId) {
     if(!isToolItem(toolId)) return -1;
     return Math.max(0,Math.min(5,Math.floor((toolId-110)/4)));
 }
+function getToolMaxDurability(toolId){if(toolId===ITEM_WAFER_HOE)return 96;if(!isToolItem(toolId))return 0;return[64,128,256,96,512,1024][getToolTier(toolId)]||64;}
+function damageHeldTool(amount=1){if(game.creativeMode)return;const slot=game.inventory[game.selectedSlot];if(!slot||!isToolItem(slot.id))return;const max=getToolMaxDurability(slot.id);slot.durability=Math.max(0,Number.isFinite(slot.durability)?slot.durability-amount:max-amount);if(slot.durability<=0){CandyEvents.emit('itemBroken',{itemId:slot.id});game.inventory[game.selectedSlot]=null;}scheduleSaveGame();}
 
 function getBlockDrops(blockId, toolId, seed) {
     const tier=getToolTier(toolId);

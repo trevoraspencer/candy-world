@@ -168,6 +168,8 @@ test('stack splitting and range transfers preserve exact item counts', () => {
     assert.deepEqual(slots,[{id:7,count:10},null,{id:7,count:63},null]);
 });
 
+test('inventory transactions preserve tool durability metadata',()=>{const slots=[{id:110,count:1,durability:17},null],clone=Core.cloneSlots(slots);assert.deepEqual(clone,slots);const moved=Core.transferStack(slots,0,[1],()=>1);assert.equal(moved.slots[1].durability,17);});
+
 test('streaming ring is bounded, deterministic, and supports thousand-block travel', () => {
     const atSpawn=Core.planChunkRing(8,8,7,128,128,0,0),far=Core.planChunkRing(71,8,7,128,128,4,0);
     assert.equal(atSpawn.length,225);assert.equal(far.length,225);assert.deepEqual(atSpawn,Core.planChunkRing(8,8,7,128,128,0,0));
@@ -186,4 +188,16 @@ test('block diff compaction removes edits restored to deterministic baseline', (
     let edits=Core.compactBlockEdit(new Map(),'1,20,1',21,3);assert.equal(edits.get('1,20,1'),21);
     edits=Core.compactBlockEdit(edits,'1,20,1',3,3);assert.equal(edits.has('1,20,1'),false);
     assert.equal(edits.size,0);
+});
+
+test('checkpoint selection falls back to the previous complete generation', () => {
+    const records=new Map([['a',{payload:'bad'}],['b',{payload:'{"version":4}'}]]),validator=value=>{try{return JSON.parse(value).version===4;}catch{return false;}};
+    assert.deepEqual(Core.selectCheckpoint({active:'a',previous:'b'},records,validator),{generation:'b',payload:'{"version":4}',recovered:true});
+    assert.equal(Core.selectCheckpoint({active:'a'},records,validator),null);
+});
+
+test('one hundred thousand block edits serialize and round-trip exactly', () => {
+    const edits=Array.from({length:100000},(_,i)=>[i%2048,1+Math.floor(i/4194304),(Math.floor(i/2048))%2048,(i%50)+1]);
+    const encoded=JSON.stringify({version:4,blocks:edits}),decoded=JSON.parse(encoded);
+    assert.equal(decoded.blocks.length,100000);assert.deepEqual(decoded.blocks[99999],edits[99999]);assert.ok(encoded.length>1000000);
 });

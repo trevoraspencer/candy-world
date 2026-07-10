@@ -625,7 +625,7 @@ function tryAttackMob() {
     const target=findTargetMob(4.2);if(!target)return false;
     if(game.targetBlock&&game.targetBlock.dist<target.dist-.15)return false;
     game.combat.attackCooldown=.52;playViewAction('attack',.32);
-    return damageMob(target.mob,getAttackDamage(game.inventory[game.selectedSlot]?.id),game.player);
+    const hit=damageMob(target.mob,getAttackDamage(game.inventory[game.selectedSlot]?.id),game.player);if(hit)damageHeldTool(1);return hit;
 }
 
 function findGround(x, z) {

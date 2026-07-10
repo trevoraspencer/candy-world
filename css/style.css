@@ -1437,6 +1437,8 @@ button.craft-status {
 .quest-branch{margin:12px 0 6px;color:#7b315f;text-transform:uppercase;letter-spacing:.12em;font-size:.8rem}.quest-entry.locked{opacity:.58;filter:saturate(.55)}
 .pet-commands{display:flex;gap:4px}.pet-commands button[aria-pressed="true"]{background:#8d3f73;color:white}
 .world-slot-actions{display:flex;flex-wrap:wrap;gap:6px}.world-slot-actions button{font-size:.78rem}.world-slot-actions #delete-world{color:#8b1738}
+.durability-bar{position:absolute;left:4px;right:4px;bottom:3px;height:3px;background:linear-gradient(90deg,#5ee477 calc(var(--durability)*100%),#51263d 0);border-radius:2px;pointer-events:none}
+#creative-inventory-tools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}#creative-inventory-tools[hidden]{display:none}#creative-inventory-tools input{max-width:150px}
 
 .quest-entry:hover {
   background: rgba(255, 255, 255, 0.7);

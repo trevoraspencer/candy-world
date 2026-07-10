@@ -41,7 +41,7 @@
     function cloneSlots(slots) {
         if(!Array.isArray(slots)) return [];
         return slots.map(slot => slot && Number.isInteger(slot.id) && Number.isInteger(slot.count) && slot.count > 0
-            ? { id: slot.id, count: slot.count }
+            ? Object.assign({ id: slot.id, count: slot.count },Number.isFinite(slot.durability)?{durability:slot.durability}:{})
             : null);
     }
 
@@ -249,7 +249,7 @@
     function splitStack(stack) {
         if(!stack || !Number.isInteger(stack.id) || !Number.isInteger(stack.count) || stack.count < 1) return { cursor:null,slot:null };
         const cursorCount=Math.ceil(stack.count/2),slotCount=stack.count-cursorCount;
-        return {cursor:{id:stack.id,count:cursorCount},slot:slotCount?{id:stack.id,count:slotCount}:null};
+        const meta=Number.isFinite(stack.durability)?{durability:stack.durability}:{};return {cursor:Object.assign({id:stack.id,count:cursorCount},meta),slot:slotCount?Object.assign({id:stack.id,count:slotCount},meta):null};
     }
 
     function transferStack(slots,fromIndex,destinationIndices,getMaxStack) {
@@ -257,8 +257,8 @@
         if(!source||!Array.isArray(destinationIndices))return{ok:false,slots:cloneSlots(slots),moved:0};
         let remaining=source.count,moved=0,max=Math.max(1,(getMaxStack||(()=>64))(source.id)||1);
         for(const index of destinationIndices){const slot=next[index];if(!slot||slot.id!==source.id||slot.count>=max)continue;const amount=Math.min(remaining,max-slot.count);slot.count+=amount;remaining-=amount;moved+=amount;if(!remaining)break;}
-        for(const index of destinationIndices){if(!remaining)break;if(next[index])continue;const amount=Math.min(remaining,max);next[index]={id:source.id,count:amount};remaining-=amount;moved+=amount;}
-        next[fromIndex]=remaining?{id:source.id,count:remaining}:null;
+        for(const index of destinationIndices){if(!remaining)break;if(next[index])continue;const amount=Math.min(remaining,max);next[index]=Object.assign({id:source.id,count:amount},Number.isFinite(source.durability)?{durability:source.durability}:{});remaining-=amount;moved+=amount;}
+        next[fromIndex]=remaining?Object.assign({id:source.id,count:remaining},Number.isFinite(source.durability)?{durability:source.durability}:{}):null;
         return{ok:moved>0,slots:next,moved};
     }
 
@@ -266,6 +266,7 @@
         const planned=[];for(let dz=-radius;dz<=radius;dz++)for(let dx=-radius;dx<=radius;dx++){const cx=centerX+dx,cz=centerZ+dz;if(cx<0||cz<0||cx>=worldWidth||cz>=worldDepth)continue;planned.push({cx,cz,score:dx*dx+dz*dz-((velocityX||0)*dx+(velocityZ||0)*dz)*.25});}planned.sort((a,b)=>a.score-b.score||a.cz-b.cz||a.cx-b.cx);return planned;
     }
     function compactBlockEdit(existingEdits,key,blockId,baselineBlockId){const next=new Map(existingEdits||[]);if(blockId===baselineBlockId)next.delete(key);else next.set(key,blockId);return next;}
+    function selectCheckpoint(manifest,records,validator){if(!manifest||typeof manifest!=='object')return null;const valid=typeof validator==='function'?validator:value=>typeof value==='string';for(const generation of [manifest.active,manifest.previous]){if(!generation)continue;const record=records instanceof Map?records.get(generation):records&&records[generation];if(record&&valid(record.payload))return{generation,payload:record.payload,recovered:generation!==manifest.active};}return null;}
 
     return {
         hashString,
@@ -287,6 +288,7 @@
         splitStack,
         transferStack,
         planChunkRing,
-        compactBlockEdit
+        compactBlockEdit,
+        selectCheckpoint
     };
 });
