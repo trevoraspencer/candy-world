@@ -1,16 +1,16 @@
 'use strict';
 
-function refreshWorldSlotSummary(){
-    const valid=hasValidLocalSave();
+async function refreshWorldSlotSummary(){
+    const valid=hasValidLocalSave()||!!await CandyDB.read(SAVE_KEY);
     document.getElementById('continue-world').hidden=!valid;
-    document.getElementById('save-summary').textContent=valid?'A valid Candy World save is ready in this slot.':'This world slot is empty.';
+    document.getElementById('save-summary').textContent=document.documentElement.dataset.saveRecovery==='previous-checkpoint'?'Recovered the previous complete checkpoint; your world is ready.':valid?'A valid Candy World save is ready in this slot.':'This world slot is empty.';
 }
 
 async function readActiveWorldRaw(){return localStorage.getItem(SAVE_KEY)||await CandyDB.read(SAVE_KEY);}
 
 function initializeWorldSlotPicker(){
     const picker=document.getElementById('world-slot');picker.value=ACTIVE_WORLD_SLOT;
-    if(EVIDENCE_SLOT){picker.disabled=true;refreshWorldSlotSummary();return;}
+    if(EVIDENCE_SLOT){picker.disabled=true;refreshWorldSlotSummary();const controls=document.getElementById('audit-controls');controls.hidden=false;const status=document.getElementById('audit-status');document.getElementById('audit-travel').addEventListener('click',()=>{if(!game.worldLoaded)return;const x=Math.floor(game.player.x),y=Math.max(1,Math.floor(game.player.y)-1),z=Math.floor(game.player.z);game.auditTravel={origin:{x:game.player.x,y:game.player.y,z:game.player.z},marker:{x,y,z},original:getBlock(x,y,z)};setBlock(x,y,z,FROSTING_PINK);game.player.x=Math.min(WORLD_W-16,game.player.x+1024);game.player.z=Math.min(WORLD_D-16,game.player.z+16);game.player.vx=game.player.vy=game.player.vz=0;status.textContent='Travelled 1,024 blocks; streaming destination.';document.documentElement.dataset.travelAudit='outbound';});document.getElementById('audit-return').addEventListener('click',()=>{if(!game.auditTravel)return;Object.assign(game.player,game.auditTravel.origin,{vx:0,vy:0,vz:0});status.textContent='Returned; waiting for marker chunk.';document.documentElement.dataset.travelAudit='returned';});document.getElementById('audit-corrupt-save').addEventListener('click',async()=>{const ok=await CandyDB.corruptActiveForAudit(SAVE_KEY);status.textContent=ok?'Active checkpoint interrupted; reload to verify recovery.':'No checkpoint available.';document.documentElement.dataset.saveAudit=ok?'corrupted':'unavailable';});return;}
     picker.addEventListener('change',()=>{selectWorldSlot(picker.value);refreshWorldSlotSummary();});
     document.getElementById('delete-world').addEventListener('click',async()=>{
         if(!hasValidLocalSave()&&!await CandyDB.read(SAVE_KEY))return;
