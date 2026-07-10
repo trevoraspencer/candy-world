@@ -198,6 +198,7 @@ function advanceQuest(eventType, data) {
                 break;
         }
 
+        if(match) CandyEvents.emit('questAdvanced', { questId:quest.id, progress:quest.progress });
         if (match && !quest.completed && quest.progress >= quest.target) {
             quest.completed = true;
             grantQuestReward(quest);

@@ -1,0 +1,27 @@
+# Candy World Acceptance Matrix
+
+This is a live evidence ledger, not a completion claim. An item remains **open**
+until every acceptance clause in `CANDY_WORLD_SUPERGOAL.md` is covered by automated
+and browser evidence.
+
+| Item | State | Current evidence | Remaining proof/work |
+|---:|---|---|---|
+| 1 | Partial | DPR-2 backing buffer verified at 2560×1440; 50/75/100 sizing unit-tested; screenshot in `phase-02/` | Settings interaction and representative p95 frame timing |
+| 2 | Partial | Four deterministic variants for stone/crumb/wafer; shared inventory art; `phase-03/` screenshot | Labeled day/night identification set and seam inspection |
+| 3 | Partial | Distinct terrain/tree forms and three deterministic prop families per surface biome | Five-biome blind capture set, transition/traversal evidence |
+| 4 | Partial | Separate sky/block channels, cached skylight, bounded emissive updates, sun direction; `phase-02/` capture | Cross-chunk lamp removal, cave and active-oven captures/budget |
+| 5 | Partial | Procedural sky, sun/moon/stars, three cloud layers, four scheduled biome-valid states; weather test | Time/weather restore evidence and heavy-weather frame distribution |
+| 6 | Partial | Opaque/translucent split, sorted chunks, glass alpha, animated liquid and underwater palette | Overlap/shore/turning browser scene and performance evidence |
+| 7 | Partial | Matching held item, bob/FOV/landing/action presentation, reduced-motion setting; `phase-04/` capture | Live action/pointer-loss interaction recording |
+| 8 | Partial | Eight world-space crack stages, material debris, placement feedback, bounded colored particles | Browser mining/placement capture and latency measurement |
+| 9 | Partial | Gesture-gated procedural Web Audio with material families, positional attenuation, persisted sliders | Audibility browser checks across core verbs and suspended/unavailable cases |
+| 10 | Partial | Pixel meters, selected name, debug F3 gate, compact rail, desktop/320 screenshots | 1920/200% HUD and keyboard/screen-reader audit |
+| 11 | Partial | Pre-generation title gate, valid Continue, confirmation, pause/settings/tutorial structure | Full keyboard flow, pause/pointer lock and fresh-world browser run |
+| 12 | Partial | Generator-v2 safe clearing, marker, nearby tree, empty Survival/Cozy basket | Ten-seed reachability test and first-ten-minute browser route |
+| 13 | Partial | Survival/Cozy/Creative selection and base rule separation | Complete immutable rules/difficulty UI and all danger/reward differences |
+| 14 | Partial | Tool tiers, gated ore drops, deterministic block drops | Durability/enchant analogues and comprehensive yield tests |
+| 15 | Partial | Physical drops with gravity, delay, merge, magnet, pickup, cap and full-inventory safety | Persistence and browser pickup evidence |
+| 16 | Partial | Generator-v2 seamless cave noise, depth ores/dark regions, guaranteed entrance | Multi-seed cave/geode/mine/deep-dark evidence |
+| 17 | Partial | Target arbitration, tier damage, cooldowns, knockback, i-frames, loot, death/respawn rules | Combat browser suite, wall/30-144 Hz/death persistence tests |
+| 18 | Open | Existing time cycle only | Spawn manager, dusk, bed sleep, schedules, light-based danger |
+| 19–30 | Open | Safety helpers exist for shaped recipes/fixed-step/migrations | Full implementation and criterion-specific evidence |

@@ -30,7 +30,14 @@ const game = {
     biomeMap: null,
     projMatrix: null,
     worldLoaded: false,
+    worldStarted: false,
+    paused: true,
+    worldMode: 'survival',
+    difficulty: 'gentle',
+    generatorVersion: 2,
     modifiedBlocks: new Map(), // "x,y,z" -> block id, recorded after initial generation
+    lightSources: new Map(), // "x,y,z" -> normalized block-light strength
+    skyHeightMap: new Uint8Array(WORLD_W * WORLD_D),
 
     // Player state
     player: {
@@ -46,7 +53,8 @@ const game = {
         hungerDrain: 0,
         regenTimer: 0,
         crashTimer: 0,
-        noticeCooldown: 0
+        noticeCooldown: 0,
+        drownTimer: 0
     },
     selectedSlot: 0,
     inventoryOpen: false,
@@ -64,6 +72,7 @@ const game = {
     targetBlock: null, // {x,y,z, nx,ny,nz, block, dist}
     breakProgress: 0,
     breakingBlock: null, // {x,y,z}
+    breakStage: -1,
 
     // Inventory: 36 slots
     inventory: new Array(36).fill(null),
@@ -82,10 +91,19 @@ const game = {
     skyR: 1.0,
     skyG: 0.82,
     skyB: 0.86,
+    fogR: 1.0,
+    fogG: 0.82,
+    fogB: 0.86,
+    sunDirection: [0.35, 0.82, 0.45],
+    weather: { type: 'clear', intensity: 0, scheduleIndex: -1 },
 
     // Effects & particles (from effects.js)
     activeEffects: [],
     particles: [],
+    itemDrops: [],
+    combat: { attackCooldown:0, invulnerableTime:0, dead:false },
+    spawnPoint: { x:128.5,y:40,z:128.5 },
+    spawnManager: { timer:1, sequence:0, warnedCycle:-1 },
 
     // Mob state (from mobs.js)
     mobs: [],
@@ -110,6 +128,7 @@ const game = {
 
     // Controls overlay state
     controlsOverlayOpen: false,
+    debugVisible: false,
 
     // First-run and contextual HUD helper state (from render.js)
     actionHelper: {
@@ -119,6 +138,21 @@ const game = {
         lastTitle: '',
         lastDetail: '',
         lastKind: ''
+    },
+    presentation: {
+        bobPhase: 0,
+        bobX: 0,
+        bobY: 0,
+        landingDip: 0,
+        wasGrounded: false,
+        previousYVelocity: 0,
+        prevX: 128,
+        prevZ: 128,
+        action: 'idle',
+        actionTime: 0,
+        labelUntil: 0,
+        heldItemId: null,
+        currentFov: 70
     },
 
     // Persistence state (from persistence.js)
@@ -138,8 +172,19 @@ const game = {
         cameraShake: 1,
         particleIntensity: 1,
         flashingIntensity: 1,
+        flashing: true,
+        mouseSensitivity: 0.002,
         masterVolume: 0.8,
         effectsVolume: 0.8,
         ambienceVolume: 0.6
-    }
+    },
+    tutorial: { step:0, dismissed:false, movementTime:0 }
 };
+
+try {
+    const savedSettings=JSON.parse(localStorage.getItem('candy-world-settings-v1')||'null');
+    if(savedSettings&&typeof savedSettings==='object') {
+        for(const key of Object.keys(game.settings)) if(Object.prototype.hasOwnProperty.call(savedSettings,key)) game.settings[key]=savedSettings[key];
+        if(savedSettings.tutorial&&typeof savedSettings.tutorial==='object') game.tutorial={...game.tutorial,...savedSettings.tutorial};
+    }
+} catch(_) { /* malformed preferences fall back safely */ }

@@ -8,6 +8,7 @@ function isSecondaryActionEvent(e) {
 }
 
 function requestGamePointerLock() {
+    CandyAudio.unlock();
     const request = game.canvas.requestPointerLock || game.canvas.webkitRequestPointerLock;
     if(!request) return;
     // Browsers may throw synchronously (NotSupported/Security) or reject
@@ -56,6 +57,8 @@ function handlePlaceAction() {
                 // Valid untamed animal → tame it, consume treat
                 game.actionHelper.actionSeen = true;
                 tameAnimal(mobTarget.mob);
+                CandyEvents.emit('petTamed', { position: mobTarget.mob });
+                playViewAction('interact', 0.35);
                 if(!game.creativeMode) removeFromSlot(game.selectedSlot);
                 updateHotbar();
                 return true;
@@ -66,6 +69,8 @@ function handlePlaceAction() {
         // No mob target → eat the treat (existing behavior)
         game.actionHelper.actionSeen = true;
         eatTreat(item.id);
+        CandyEvents.emit('itemEaten', { itemId: item.id });
+        playViewAction('eat', 0.55);
         if(!game.creativeMode) removeFromSlot(game.selectedSlot);
         updateHotbar();
         return true;
@@ -84,6 +89,9 @@ function handlePlaceAction() {
         if(!overlaps) {
             game.actionHelper.actionSeen = true;
             setBlock(px2, py2, pz2, item.id);
+            playViewAction('place', 0.3);
+            spawnPlacementFeedback(px2, py2, pz2, item.id);
+            CandyEvents.emit('blockPlaced', { blockId:item.id, position:{x:px2+.5,y:py2+.5,z:pz2+.5} });
             if(!game.creativeMode) removeFromSlot(game.selectedSlot);
             updateHotbar();
             if(typeof advanceQuest === 'function') advanceQuest('place-block');
@@ -114,9 +122,19 @@ function handleSecondaryAction() {
 
 document.addEventListener('keydown', (e) => {
     game.keys[e.code] = true;
-    const gameInputBlocked = game.inventoryOpen || game.tradeTarget || game.petPanelOpen || game.questPanelOpen || game.craftingTableOpen || game.furnaceOpen || game.controlsOverlayOpen;
+    const gameInputBlocked = game.paused || game.inventoryOpen || game.tradeTarget || game.petPanelOpen || game.questPanelOpen || game.craftingTableOpen || game.furnaceOpen || game.controlsOverlayOpen;
 
-    if(e.code === 'Space' && !gameInputBlocked) {
+    if(e.code === 'F3' && !e.repeat) {
+        e.preventDefault();
+        game.debugVisible = !game.debugVisible;
+        document.getElementById('debug-info')?.classList.toggle('visible', game.debugVisible);
+    }
+
+    if(e.code === 'Escape' && !e.repeat) {
+        if(game.worldLoaded && !game.controlsOverlayOpen && !document.getElementById('settings-overlay').offsetParent) openPauseMenu();
+        return;
+    }
+    if(e.code === 'Space' && !gameInputBlocked && game.worldMode === 'creative') {
         e.preventDefault();
         if(!e.repeat) {
             const now = performance.now();
@@ -151,6 +169,7 @@ document.addEventListener('keydown', (e) => {
         if(game.questPanelOpen) { toggleQuestPanel(); return; }
         if(game.petPanelOpen) { togglePetPanel(); return; }
         toggleInventory();
+        if(game.inventoryOpen) advanceTutorialEvent('inventoryOpened');
     }
     if(e.code === 'KeyP' && !gameInputBlocked && !e.repeat) {
         e.preventDefault();
@@ -161,10 +180,6 @@ document.addEventListener('keydown', (e) => {
         if(game.inventoryOpen || game.tradeTarget || game.craftingTableOpen || game.furnaceOpen || game.controlsOverlayOpen) return;
         if(game.petPanelOpen) { togglePetPanel(); return; }
         toggleQuestPanel();
-    }
-    if(e.code === 'KeyC' && !gameInputBlocked && !e.repeat) {
-        e.preventDefault();
-        toggleCreativeMode();
     }
     if(e.code === 'KeyH' && !e.repeat) {
         e.preventDefault();
@@ -212,7 +227,10 @@ document.addEventListener('mousedown', (e) => {
         return;
     }
 
-    if(e.button === 0) game.mouseDown[0] = true;
+    if(e.button === 0) {
+        if(!tryAttackMob()) game.mouseDown[0] = true;
+        else game.mouseDown[0] = false;
+    }
 });
 
 document.addEventListener('mouseup', (e) => {
@@ -225,6 +243,9 @@ document.addEventListener('mouseup', (e) => {
         if(pendingPointerLockAction === 'primary') pendingPointerLockAction = null;
         game.breakProgress = 0;
         game.breakingBlock = null;
+        game.breakStage = -1;
+        game.presentation.action = 'idle';
+        game.presentation.actionTime = 0;
     }
 });
 document.addEventListener('contextmenu', (e) => {
@@ -250,13 +271,14 @@ document.addEventListener('mousemove', (e) => {
     }
     if(game.tradeTarget) return;
     if(!game.pointerLocked) return;
-    game.player.yaw -= e.movementX * 0.002;
-    game.player.pitch -= e.movementY * 0.002;
+    game.player.yaw -= e.movementX * game.settings.mouseSensitivity;
+    game.player.pitch -= e.movementY * game.settings.mouseSensitivity;
     game.player.pitch = Math.max(-Math.PI/2 + 0.01, Math.min(Math.PI/2 - 0.01, game.player.pitch));
 });
 
 // Pointer lock change — handle both prefixed and unprefixed for Safari
 function handlePointerLockChange() {
+    const wasLocked = game.pointerLocked;
     const lockElement = document.pointerLockElement || document.webkitPointerLockElement;
     game.pointerLocked = lockElement === game.canvas;
     game.canvas.style.cursor = game.pointerLocked ? 'none' : 'default';
@@ -272,6 +294,10 @@ function handlePointerLockChange() {
         game.miningKeyHeld = false;
         game.breakProgress = 0;
         game.breakingBlock = null;
+        game.breakStage = -1;
+        game.presentation.action = 'idle';
+        game.presentation.actionTime = 0;
+        if(wasLocked && game.worldLoaded && !game.paused && !isGameplayInputBlocked()) openPauseMenu();
     }
 }
 document.addEventListener('pointerlockchange', handlePointerLockChange);
@@ -284,6 +310,9 @@ function clearInputState() {
     pendingPointerLockAction = null;
     game.breakProgress = 0;
     game.breakingBlock = null;
+    game.breakStage = -1;
+    game.presentation.action = 'idle';
+    game.presentation.actionTime = 0;
 }
 
 window.addEventListener('blur', clearInputState);

@@ -573,6 +573,11 @@ function spawnMob(type, x, y, z, baby) {
         built: false,
         tamed: false,
         petName: '',
+        maxHealth: type===MOB_WARDEN?30:(type===MOB_CANDY_VILLAGER||type===MOB_GINGER_VILLAGER?14:10),
+        health: type===MOB_WARDEN?30:(type===MOB_CANDY_VILLAGER||type===MOB_GINGER_VILLAGER?14:10),
+        hurtTime:0,
+        attackCooldown:0,
+        dead:false,
         // New for quality upgrade: independent animation clock, head look offset, and procedural color variant
         animTime: 0,
         headYaw: 0,
@@ -588,6 +593,36 @@ function spawnMob(type, x, y, z, baby) {
     }
     game.mobs.push(mob);
     return mob;
+}
+
+function getAttackDamage(itemId) {
+    return CandyCore.getSwordDamage(itemId,ITEM_WOOD_SWORD);
+}
+
+function damageMob(mob,amount,source) {
+    if(!mob||mob.dead||mob.hurtTime>0)return false;
+    mob.health=Math.max(0,(mob.health??mob.maxHealth??10)-amount);mob.hurtTime=.35;
+    const dx=mob.x-game.player.x,dz=mob.z-game.player.z,len=Math.max(.1,Math.sqrt(dx*dx+dz*dz));
+    mob.vx+=dx/len*5;mob.vz+=dz/len*5;mob.vy=3;
+    CandyEvents.emit('entityDamaged',{entity:mob,amount,position:mob});
+    spawnBlockFeedback({x:mob.x-.5,y:mob.y,z:mob.z-.5,nx:0,ny:1,nz:0},FROSTING_PINK,5);
+    if(mob.health<=0)killMob(mob,source);return true;
+}
+
+function killMob(mob,source) {
+    if(mob.dead)return;mob.dead=true;
+    const index=game.mobs.indexOf(mob);if(index>=0)game.mobs.splice(index,1);
+    if(mob.tamed){const petIndex=game.tamedPets.indexOf(mob);if(petIndex>=0)game.tamedPets.splice(petIndex,1);}
+    const loot=mob.type===MOB_WARDEN?[{id:REDSTONE_ORE,count:2}]:mob.type===MOB_CHICKEN?[{id:ITEM_COOKIE,count:1}]:[{id:ITEM_SUGAR,count:1}];
+    for(const drop of loot)spawnItemDrop(drop.id,drop.count,mob.x,mob.y+.5,mob.z,{x:0,y:2,z:0});
+}
+
+function tryAttackMob() {
+    if(game.combat.attackCooldown>0)return false;
+    const target=findTargetMob(4.2);if(!target)return false;
+    if(game.targetBlock&&game.targetBlock.dist<target.dist-.15)return false;
+    game.combat.attackCooldown=.52;playViewAction('attack',.32);
+    return damageMob(target.mob,getAttackDamage(game.inventory[game.selectedSlot]?.id),game.player);
 }
 
 function findGround(x, z) {
@@ -852,8 +887,11 @@ function buildVillagerHouses() {
 
 // ====== MOB AI ======
 function updateMobs(dt) {
+    updateSpawnManager(dt);
     for (let i = game.mobs.length - 1; i >= 0; i--) {
         const mob = game.mobs[i];
+        mob.hurtTime=Math.max(0,(mob.hurtTime||0)-dt);
+        mob.attackCooldown=Math.max(0,(mob.attackCooldown||0)-dt);
         if(!isDryMobColumn(mob.x, mob.z) && !snapMobToDryLand(mob)) {
             if(mob.tamed) continue; // Never despawn tamed pets
             if(mob === game.tradeTarget) closeTradePanel();
@@ -892,6 +930,10 @@ function updateMobs(dt) {
         // Follow state: game.player holds treat within 8 blocks (untamed animals only)
         const dx = mob.x - game.player.x, dz = mob.z - game.player.z;
         const distToPlayer = Math.sqrt(dx * dx + dz * dz);
+        if(mob.type===MOB_WARDEN&&game.difficulty!=='peaceful'&&distToPlayer<13) {
+            mob.state='follow';mob.targetYaw=Math.atan2(game.player.x-mob.x,game.player.z-mob.z);
+            if(distToPlayer<1.7&&mob.attackCooldown<=0){mob.attackCooldown=1.15;damagePlayer(4,{type:'warden',position:mob});}
+        }
         if (!mob.tamed) {
             const held = game.inventory[game.selectedSlot];
             const holdingTreat = held && isTreatItem(held.id);
@@ -1028,6 +1070,30 @@ function updateMobs(dt) {
     }
 }
 
+function updateSpawnManager(dt) {
+    if(dt<=0)return;
+    const t=game.dayTime/DAY_CYCLE_LENGTH,cycle=Math.floor(game.gameTime/DAY_CYCLE_LENGTH);
+    const night=t>=.55&&t<.9;
+    if(t>=.45&&t<.55&&game.spawnManager.warnedCycle!==cycle){game.spawnManager.warnedCycle=cycle;showQuestNotification('The peppermint moon is rising. Find light or shelter!');}
+    if(!night) {
+        if(t>.9||t<.15) for(let i=game.mobs.length-1;i>=0;i--){const mob=game.mobs[i];if(mob.type===MOB_WARDEN&&!mob.tamed){const dx=mob.x-game.player.x,dz=mob.z-game.player.z;if(dx*dx+dz*dz>18*18)game.mobs.splice(i,1);}}
+        return;
+    }
+    if(game.difficulty==='peaceful')return;
+    game.spawnManager.timer-=dt;if(game.spawnManager.timer>0)return;game.spawnManager.timer=2.5;
+    if(game.mobs.filter(m=>m.type===MOB_WARDEN).length>=6||game.mobs.length>=game.MAX_MOBS)return;
+    const rng=CandyCore.createRng('night-spawn',cycle,game.spawnManager.sequence++);
+    for(let attempt=0;attempt<8;attempt++) {
+        const angle=rng()*Math.PI*2,distance=18+rng()*15;
+        const x=Math.floor(game.player.x+Math.cos(angle)*distance),z=Math.floor(game.player.z+Math.sin(angle)*distance);
+        if(x<2||x>=WORLD_W-2||z<2||z>=WORLD_D-2)continue;
+        const spawnDx=x-game.spawnPoint.x,spawnDz=z-game.spawnPoint.z;if(spawnDx*spawnDx+spawnDz*spawnDz<14*14)continue;
+        const y=findGround(x,z);const localLight=Math.max(getBlockLightAt(x,y+1,z),getSkyLightAt(x,y+1,z)*game.daylight);
+        if(localLight>.24||getBlock(x,y,z)===WATER||getBlock(x,y+1,z)!==AIR)continue;
+        spawnMob(MOB_WARDEN,x+.5,y,z+.5,false);break;
+    }
+}
+
 // ====== MOB DIRTY TRACKING (render optimization) ======
 const GEOM_POS_EPS = 0.001;
 const GEOM_ANGLE_EPS = 0.001;
@@ -1116,7 +1182,7 @@ function renderMobs(vp) {
     game.gl.uniformMatrix4fv(mUni.uVP, false, vp);
     game.gl.uniform3f(mUni.uCamPos, game.player.x, game.player.y + 1.62, game.player.z);
     game.gl.uniform1f(mUni.uDaylight, game.daylight);
-    game.gl.uniform3f(mUni.uFogColor, game.skyR, game.skyG, game.skyB);
+    game.gl.uniform3f(mUni.uFogColor, game.fogR, game.fogG, game.fogB);
 
     if (!mobVAO) {
         mobVAO = game.gl.createVertexArray();

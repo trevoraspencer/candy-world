@@ -178,6 +178,21 @@
         };
     }
 
+    function selectScheduledWeather(scheduleIndex, biome) {
+        const roll = createRng('candy-weather', scheduleIndex, biome)();
+        if(roll < 0.52) return 'clear';
+        if(biome === 1) return roll < 0.88 ? 'sugar-snow' : 'candy-storm';
+        if(biome === 4) return roll < 0.9 ? 'sherbet-mist' : 'sprinkles';
+        if(biome === 2) return 'sherbet-mist';
+        return roll < 0.86 ? 'sprinkles' : 'candy-storm';
+    }
+
+    function getSwordDamage(itemId, firstSwordId) {
+        const base=Number.isInteger(firstSwordId)?firstSwordId:113;
+        if(!Number.isInteger(itemId)||itemId<base||itemId>base+20||(itemId-base)%4!==0)return 1;
+        return [4,5,6,5,8,10][Math.floor((itemId-base)/4)]||1;
+    }
+
     return {
         hashString,
         mixSeed,
@@ -189,6 +204,8 @@
         matchShapedRecipe,
         migrateDocument,
         advanceFixedStep,
-        computeRenderSize
+        computeRenderSize,
+        selectScheduledWeather,
+        getSwordDamage
     };
 });

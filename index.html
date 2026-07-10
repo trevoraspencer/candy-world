@@ -10,11 +10,69 @@
 <body>
 <canvas id="game"></canvas>
 
-<div id="loading">
+<div id="title-screen" class="meta-screen">
+  <div class="meta-card title-card">
+    <div class="title-kicker">A cozy voxel adventure</div>
+    <h1>Sweet, Sweet World</h1>
+    <p>Explore, build, bake, and befriend a world made of candy.</p>
+    <button id="continue-world" type="button">Continue Candy World</button>
+    <label for="new-world-mode">New world rules</label>
+    <select id="new-world-mode">
+      <option value="survival">Survival</option>
+      <option value="cozy">Cozy Survival</option>
+      <option value="creative">Creative</option>
+    </select>
+    <button id="new-world" type="button">New World</button>
+    <button class="open-settings" type="button">Settings</button>
+    <div id="save-summary" role="status"></div>
+  </div>
+</div>
+
+<div id="loading" style="display:none">
   <h1>Sweet, Sweet World</h1>
   <p>Generating candy world...</p>
   <div id="loadbar-outer"><div id="loadbar-inner"></div></div>
   <div id="load-text">Initializing...</div>
+</div>
+
+<div id="pause-overlay" class="meta-screen" aria-hidden="true">
+  <div class="meta-card" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+    <h2 id="pause-title">Candy World Paused</h2>
+    <button id="resume-game" type="button">Resume</button>
+    <button class="open-settings" type="button">Settings &amp; Accessibility</button>
+    <button id="open-controls" type="button">Controls</button>
+    <div id="pause-save-status" role="status">World changes save automatically.</div>
+    <button id="return-title" type="button">Save &amp; Return to Title</button>
+  </div>
+</div>
+
+<div id="settings-overlay" class="meta-screen" aria-hidden="true">
+  <div class="meta-card settings-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+    <h2 id="settings-title">Settings</h2>
+    <label>Render scale <select data-setting="renderScale"><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option></select></label>
+    <label>Field of view <input data-setting="fov" type="range" min="55" max="95" step="1"></label>
+    <label>Mouse sensitivity <input data-setting="mouseSensitivity" type="range" min="0.0008" max="0.006" step="0.0002"></label>
+    <label>HUD scale <input data-setting="hudScale" type="range" min="0.75" max="2" step="0.05"></label>
+    <label>Master volume <input data-setting="masterVolume" type="range" min="0" max="1" step="0.05"></label>
+    <label>Effects volume <input data-setting="effectsVolume" type="range" min="0" max="1" step="0.05"></label>
+    <label>Ambience volume <input data-setting="ambienceVolume" type="range" min="0" max="1" step="0.05"></label>
+    <label class="check-setting"><input data-setting="reducedMotion" type="checkbox"> Reduced motion</label>
+    <label class="check-setting"><input data-setting="viewBob" type="checkbox"> Camera bob</label>
+    <label class="check-setting"><input data-setting="flashing" type="checkbox"> Flashing effects</label>
+    <button id="settings-close" type="button">Done</button>
+  </div>
+</div>
+
+<div id="tutorial-card" aria-live="polite" hidden>
+  <strong id="tutorial-title"></strong><span id="tutorial-detail"></span>
+  <button id="tutorial-dismiss" type="button">Dismiss tutorial</button>
+</div>
+<div id="respawn-overlay" class="meta-screen" aria-hidden="true">
+  <div class="meta-card" role="dialog" aria-modal="true" aria-labelledby="respawn-title">
+    <h2 id="respawn-title">A little too sour!</h2>
+    <p>Your dropped pack is waiting where you fell.</p>
+    <button id="respawn-button" type="button">Respawn at the Candy Marker</button>
+  </div>
 </div>
 
 <div id="hud">
@@ -23,18 +81,25 @@
     <div id="action-helper-title">Click to play</div>
     <div id="action-helper-detail">WASD to move. H shows controls.</div>
   </div>
-  <div id="hearts"></div>
-  <div id="hunger"></div>
+  <div id="survival-meters" aria-live="polite">
+    <div id="hearts" role="img" aria-label="Health"></div>
+    <div id="hunger" role="img" aria-label="Hunger"></div>
+  </div>
   <div id="hotbar"></div>
   <div id="effects"></div>
   <div id="debug-info"></div>
   <div id="recipe-guide"></div>
-  <div id="pet-btn" title="Pets (P)">🐾</div>
-  <div id="quest-book-btn" title="Quests (Q)">📖</div>
-  <div id="creative-toggle" title="Toggle Creative Mode (C)">🎮 Survival</div>
+  <button id="pet-btn" type="button" title="Pets (P)" aria-label="Open pets">PETS</button>
+  <button id="quest-book-btn" type="button" title="Quests (Q)" aria-label="Open quest book">QUESTS</button>
+  <button id="creative-toggle" type="button" title="Toggle Creative Mode (C)" aria-label="Toggle Creative Mode">SURVIVAL</button>
   <div id="mode-indicator" class="mode-indicator survival">Survival</div>
   <div id="name-tags"></div>
   <div id="quest-notification"></div>
+  <div id="selected-item-name" role="status" aria-live="polite"></div>
+  <div id="held-item" aria-hidden="true">
+    <div id="held-hand"></div>
+    <div id="held-item-icon"></div>
+  </div>
 </div>
 
 <div id="inventory-overlay">
@@ -160,23 +225,27 @@
   </div>
 </div>
 
-<script src="js/core.js?v=5"></script>
-<script src="js/math.js?v=4"></script>
-<script src="js/noise.js?v=4"></script>
-<script src="js/blocks.js?v=4"></script>
-<script src="js/items.js?v=4"></script>
-<script src="js/state.js?v=4"></script>
-<script src="js/effects.js?v=4"></script>
-<script src="js/tools.js?v=4"></script>
-<script src="js/crafting.js?v=4"></script>
-<script src="js/quests.js?v=4"></script>
-<script src="js/mobs.js?v=4"></script>
-<script src="js/webgl.js?v=4"></script>
-<script src="js/world.js?v=4"></script>
-<script src="js/persistence.js?v=4"></script>
-<script src="js/player.js?v=4"></script>
-<script src="js/input.js?v=4"></script>
-<script src="js/render.js?v=4"></script>
-<script src="js/main.js?v=4"></script>
+<script src="js/core.js?v=12"></script>
+<script src="js/math.js?v=6"></script>
+<script src="js/noise.js?v=6"></script>
+<script src="js/blocks.js?v=6"></script>
+<script src="js/items.js?v=6"></script>
+<script src="js/state.js?v=12"></script>
+<script src="js/events.js?v=7"></script>
+<script src="js/audio.js?v=7"></script>
+<script src="js/effects.js?v=12"></script>
+<script src="js/tools.js?v=12"></script>
+<script src="js/crafting.js?v=7"></script>
+<script src="js/quests.js?v=7"></script>
+<script src="js/mobs.js?v=12"></script>
+<script src="js/webgl.js?v=6"></script>
+<script src="js/world.js?v=12"></script>
+<script src="js/drops.js?v=12"></script>
+<script src="js/persistence.js?v=12"></script>
+<script src="js/player.js?v=12"></script>
+<script src="js/input.js?v=14"></script>
+<script src="js/render.js?v=12"></script>
+<script src="js/ui.js?v=12"></script>
+<script src="js/main.js?v=12"></script>
 </body>
 </html>

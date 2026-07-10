@@ -5,7 +5,7 @@ const SAVE_BACKUP_KEY = SAVE_KEY + '-backup';
 // Older builds stored the save under this accidental all-asterisks key.
 // loadSavedGame() migrates it to SAVE_KEY once, so existing saves survive.
 const LEGACY_SAVE_KEY = '***********************';
-const CURRENT_SAVE_VERSION = 2;
+const CURRENT_SAVE_VERSION = 3;
 const MAX_SAVED_BLOCK_EDITS = 300000;
 const MAX_SAVED_PETS = 80;
 const MAX_SAVED_INVENTORY_SLOTS = 36;
@@ -28,8 +28,21 @@ function migrateV1ToV2(save) {
     return save;
 }
 
+function migrateV2ToV3(save) {
+    if(!Number.isInteger(save.generatorVersion)) save.generatorVersion=1;
+    if(!save.worldRules) {
+        save.worldRules = {
+            mode: save.creativeMode ? 'creative' : 'survival',
+            difficulty: save.creativeMode ? 'peaceful' : 'gentle'
+        };
+    }
+    if(!save.weather) save.weather = { type:'clear', intensity:0, scheduleIndex:-1 };
+    return save;
+}
+
 const SAVE_MIGRATIONS = {
-    1: migrateV1ToV2
+    1: migrateV1ToV2,
+    2: migrateV2ToV3
 };
 
 function getSaveVersion(save) {
@@ -283,6 +296,31 @@ function normalizeSave(save, diagnostics) {
 
     if(Number.isFinite(migrated.savedAt)) clean.savedAt = Math.max(0, Math.floor(migrated.savedAt));
     clean.creativeMode = !!migrated.creativeMode;
+    clean.generatorVersion=Number.isInteger(migrated.generatorVersion)?clampNumber(migrated.generatorVersion,1,2):1;
+    const validModes=['survival','cozy','creative'];
+    const validDifficulties=['peaceful','gentle','standard'];
+    if(isSaveObject(migrated.worldRules)) {
+        clean.worldRules={
+            mode:validModes.includes(migrated.worldRules.mode)?migrated.worldRules.mode:(clean.creativeMode?'creative':'survival'),
+            difficulty:validDifficulties.includes(migrated.worldRules.difficulty)?migrated.worldRules.difficulty:'gentle'
+        };
+    }
+    if(isSaveObject(migrated.weather)&&typeof migrated.weather.type==='string') {
+        clean.weather={type:migrated.weather.type,intensity:clampNumber(Number(migrated.weather.intensity)||0,0,1),scheduleIndex:Number.isInteger(migrated.weather.scheduleIndex)?migrated.weather.scheduleIndex:-1};
+    }
+    if(isSaveObject(migrated.settings)) {
+        clean.settings={};
+        for(const key of Object.keys(game.settings)) {
+            const value=migrated.settings[key];
+            if(typeof value===typeof game.settings[key]) clean.settings[key]=value;
+        }
+    }
+    if(isSaveObject(migrated.tutorial)) {
+        clean.tutorial={step:clampNumber(Math.floor(Number(migrated.tutorial.step)||0),0,7),dismissed:!!migrated.tutorial.dismissed,movementTime:0};
+    }
+    if(isSaveObject(migrated.spawnPoint)&&Number.isFinite(migrated.spawnPoint.x)&&Number.isFinite(migrated.spawnPoint.y)&&Number.isFinite(migrated.spawnPoint.z)) {
+        clean.spawnPoint={x:clampNumber(migrated.spawnPoint.x,.5,WORLD_W-.5),y:clampNumber(migrated.spawnPoint.y,1,CHUNK_H-1),z:clampNumber(migrated.spawnPoint.z,.5,WORLD_D-.5)};
+    }
 
     const player = sanitizePlayerSave(migrated.player);
     if(player) {
@@ -460,6 +498,20 @@ function applySavedPlayerState() {
     if(!loadedSave) loadSavedGame();
     if(!loadedSave) return;
 
+    game.generatorVersion=loadedSave.generatorVersion||1;
+
+    if(isSaveObject(loadedSave.worldRules)) {
+        game.worldMode=loadedSave.worldRules.mode;
+        game.difficulty=loadedSave.worldRules.difficulty;
+    }
+    if(isSaveObject(loadedSave.weather)) game.weather={...game.weather,...loadedSave.weather};
+    if(isSaveObject(loadedSave.settings)) {
+        for(const key of Object.keys(game.settings)) if(Object.prototype.hasOwnProperty.call(loadedSave.settings,key)) game.settings[key]=loadedSave.settings[key];
+        applyLiveSettings();
+    }
+    if(isSaveObject(loadedSave.tutorial)) game.tutorial={...game.tutorial,...loadedSave.tutorial};
+    if(isSaveObject(loadedSave.spawnPoint)) game.spawnPoint={...loadedSave.spawnPoint};
+
     if(isSaveObject(loadedSave.player)) {
         const p = loadedSave.player;
         if(Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z)) {
@@ -607,8 +659,13 @@ function buildSaveData() {
     return {
         version: CURRENT_SAVE_VERSION,
         schemaVersion: CURRENT_SAVE_VERSION,
+        generatorVersion: game.generatorVersion,
         savedAt: Date.now(),
         creativeMode: game.creativeMode,
+        worldRules: { mode:game.worldMode, difficulty:game.difficulty },
+        settings: { ...game.settings },
+        tutorial: { ...game.tutorial },
+        spawnPoint: { ...game.spawnPoint },
         player: {
             x: game.player.x,
             y: game.player.y,
@@ -622,6 +679,7 @@ function buildSaveData() {
         },
         inventory: serializeInventory(),
         dayTime: game.dayTime,
+        weather: { type:game.weather.type, intensity:game.weather.intensity, scheduleIndex:game.weather.scheduleIndex },
         blocks: serializeBlockEdits(),
         tamedPets: serializeTamedPets(),
         quests: typeof getQuestSaveData === 'function' ? getQuestSaveData() : {},

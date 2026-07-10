@@ -2,19 +2,20 @@
 
 // ====== BLOCK HIGHLIGHT (Line rendering) ======
 let lineVAO, lineVBO;
-const blockHighlightLines = new Float32Array(72);
+const blockHighlightLines = new Float32Array(160);
+let blockHighlightVertexCount = 24;
 {
     lineVAO = game.gl.createVertexArray();
     lineVBO = game.gl.createBuffer();
     game.gl.bindVertexArray(lineVAO);
     game.gl.bindBuffer(game.gl.ARRAY_BUFFER, lineVBO);
-    game.gl.bufferData(game.gl.ARRAY_BUFFER, new Float32Array(72), game.gl.DYNAMIC_DRAW); // 12 lines * 2 * 3
+    game.gl.bufferData(game.gl.ARRAY_BUFFER, blockHighlightLines.byteLength, game.gl.DYNAMIC_DRAW);
     game.gl.enableVertexAttribArray(lAPos);
     game.gl.vertexAttribPointer(lAPos, 3, game.gl.FLOAT, false, 12, 0);
     game.gl.bindVertexArray(null);
 }
 
-function updateBlockHighlight(bx, by, bz) {
+function updateBlockHighlight(bx, by, bz, nx, ny, nz, progress) {
     const e = 0.002; // slight expansion to avoid z-fighting
     const x0 = bx - e, y0 = by - e, z0 = bz - e;
     const x1 = bx + 1 + e, y1 = by + 1 + e, z1 = bz + 1 + e;
@@ -35,9 +36,22 @@ function updateBlockHighlight(bx, by, bz) {
         x1,y0,z1, x1,y1,z1,
         x0,y0,z1, x0,y1,z1
     ];
+    const stage = Math.max(0, Math.min(8, Math.ceil((progress || 0) * 8)));
+    const cracks = [
+        [-.02,.5,.28,.52], [.28,.52,.42,.78], [.28,.52,.48,.31], [.48,.31,.72,.18],
+        [.42,.78,.68,.91], [.48,.31,.78,.43], [.78,.43,1.02,.34], [.42,.78,.54,1.02]
+    ];
+    for(let i=0;i<stage;i++) for(let endpoint=0;endpoint<2;endpoint++) {
+        const a=cracks[i][endpoint*2], b=cracks[i][endpoint*2+1];
+        if(Math.abs(nx)>0) values.push(nx>0?x1:x0,y0+a,z0+b);
+        else if(Math.abs(ny)>0) values.push(x0+a,ny>0?y1:y0,z0+b);
+        else values.push(x0+a,y0+b,nz>0?z1:z0);
+    }
+    blockHighlightVertexCount = values.length / 3;
+    blockHighlightLines.fill(0);
     blockHighlightLines.set(values);
     game.gl.bindBuffer(game.gl.ARRAY_BUFFER, lineVBO);
-    game.gl.bufferSubData(game.gl.ARRAY_BUFFER, 0, blockHighlightLines);
+    game.gl.bufferSubData(game.gl.ARRAY_BUFFER, 0, blockHighlightLines.subarray(0, values.length));
 }
 
 // ====== FRUSTUM CULLING ======
@@ -196,6 +210,7 @@ function updatePlayer(dt) {
     }
 
     // Move Y
+    const impactVelocity = game.player.vy;
     const newY = game.player.y + game.player.vy * dt;
     if(!aabbOverlapsSolid(playerAABB(game.player.x, newY, game.player.z))) {
         game.player.y = newY;
@@ -219,6 +234,7 @@ function updatePlayer(dt) {
                         if(isSolid(getBlock(x, yi, z))) solid = true;
                 if(solid) { game.player.y = yi + 1; break; }
             }
+            if(impactVelocity < -11) damagePlayer(Math.floor((Math.abs(impactVelocity)-10)*.7),{type:'fall'});
         }
         game.player.vy = 0;
     }
@@ -248,6 +264,14 @@ function updatePlayer(dt) {
 
 // ====== INVENTORY SYSTEM ======
 function initInventory() {
+    game.inventory.fill(null);
+    if(game.worldMode === 'survival') return;
+    if(game.worldMode === 'cozy') {
+        game.inventory[0]={id:ITEM_COOKIE,count:3};
+        game.inventory[1]={id:WOOD,count:4};
+        game.inventory[2]={id:FROSTING_WHITE,count:4};
+        return;
+    }
     game.inventory[0] = { id: DIRT, count: 64 };
     game.inventory[1] = { id: STONE, count: 64 };
     game.inventory[2] = { id: PLANKS, count: 32 };
@@ -257,6 +281,7 @@ function initInventory() {
     game.inventory[6] = { id: FROSTING_PINK, count: 32 };
     game.inventory[7] = { id: LEAVES, count: 32 };
     game.inventory[8] = { id: WOOD, count: 32 };
+    if(game.worldMode === 'creative') { game.creativeMode=true; populateCreativeInventory(); game.flyMode=true; }
 }
 
 function addItem(id, count) {
@@ -427,6 +452,74 @@ function updateHotbar() {
         hotbar.appendChild(slot);
     }
     if(typeof updateRecipeGuideUI === 'function') updateRecipeGuideUI();
+    updateHeldItemUI();
+}
+
+function updateHeldItemUI() {
+    const item = game.inventory[game.selectedSlot];
+    const id = item ? item.id : null;
+    const icon = document.getElementById('held-item-icon');
+    const name = document.getElementById('selected-item-name');
+    if(icon) {
+        if(id == null) {
+            icon.style.backgroundImage = 'none';
+            icon.style.backgroundColor = 'transparent';
+            icon.classList.add('empty');
+        } else {
+            icon.classList.remove('empty');
+            setItemIcon(icon, id);
+        }
+    }
+    if(id !== game.presentation.heldItemId) {
+        game.presentation.heldItemId = id;
+        game.presentation.labelUntil = performance.now() + 1600;
+        if(name) name.textContent = id == null ? 'Empty hands' : (BLOCK_NAMES[id] || 'Unknown item');
+    }
+}
+
+function playViewAction(action, duration) {
+    game.presentation.action = action || 'interact';
+    game.presentation.actionTime = Math.max(game.presentation.actionTime, duration || 0.3);
+}
+
+function updateFirstPersonPresentation(dt) {
+    const p = game.presentation;
+    const dx = game.player.x - p.prevX, dz = game.player.z - p.prevZ;
+    const speed = Math.min(8, Math.sqrt(dx*dx + dz*dz) / Math.max(0.001, dt));
+    p.prevX = game.player.x; p.prevZ = game.player.z;
+    if(speed > 0.08 && game.player.onGround) p.bobPhase += dt * (7 + speed * 0.75);
+    const motion = game.settings.reducedMotion ? 0 : game.settings.viewBob;
+    const targetBobX = Math.cos(p.bobPhase) * Math.min(1, speed/5) * 0.018 * motion;
+    const targetBobY = Math.abs(Math.sin(p.bobPhase)) * Math.min(1, speed/5) * 0.025 * motion;
+    p.bobX += (targetBobX - p.bobX) * Math.min(1, dt*12);
+    p.bobY += (targetBobY - p.bobY) * Math.min(1, dt*12);
+    if(!p.wasGrounded && game.player.onGround && p.previousYVelocity < -5) {
+        p.landingDip = Math.min(0.1, Math.abs(p.previousYVelocity) * 0.006) * motion;
+        playViewAction('land', 0.22);
+    }
+    p.landingDip += (0 - p.landingDip) * Math.min(1, dt*11);
+    p.wasGrounded = game.player.onGround;
+    p.previousYVelocity = game.player.vy;
+    p.actionTime = Math.max(0, p.actionTime-dt);
+    if(p.actionTime === 0) p.action = 'idle';
+
+    const sprinting = speed > 5.2 && game.player.onGround;
+    const targetFov = game.settings.fov + (sprinting && !game.settings.reducedMotion ? 6 : 0);
+    p.currentFov += (targetFov-p.currentFov) * Math.min(1,dt*7);
+    game.projMatrix = mat4_perspective(Math.PI/180*p.currentFov, game.canvas.width/game.canvas.height,0.1,200);
+
+    const held = document.getElementById('held-item');
+    const blocked = isGameplayInputBlocked() || !game.worldLoaded || !game.pointerLocked;
+    if(held) {
+        held.hidden = blocked;
+        const actionProgress = p.actionTime > 0 ? Math.sin(Math.min(1,p.actionTime/0.3)*Math.PI) : 0;
+        const swing = (p.action === 'mine' || p.action === 'place' || p.action === 'attack') ? actionProgress : 0;
+        const eat = p.action === 'eat' ? actionProgress : 0;
+        held.style.transform = `translate3d(${p.bobX*420-swing*45}px,${p.bobY*220+p.landingDip*240-eat*55}px,0) rotate(${swing*28-eat*12}deg)`;
+    }
+    const label = document.getElementById('selected-item-name');
+    if(label) label.classList.toggle('visible', performance.now() < p.labelUntil && !blocked);
+    return {x:p.bobX,y:p.bobY+p.landingDip};
 }
 
 function updateHearts() {
@@ -434,11 +527,10 @@ function updateHearts() {
     div.innerHTML = '';
     for(let i = 0; i < 10; i++) {
         const h = document.createElement('span');
-        h.className = 'heart';
-        h.innerHTML = '&#10084;'; // heart
-        h.style.color = (i < Math.ceil(game.playerHealth / 2)) ? '#FF1493' : '#555';
+        h.className = 'heart ' + (i < Math.ceil(game.playerHealth / 2) ? 'full' : 'empty');
         div.appendChild(h);
     }
+    div.setAttribute('aria-label', 'Health ' + Math.ceil(game.playerHealth) + ' of 20');
 }
 
 function updateHunger() {
@@ -446,11 +538,10 @@ function updateHunger() {
     div.innerHTML = '';
     for(let i = 0; i < 10; i++) {
         const c = document.createElement('span');
-        c.className = 'cupcake';
-        c.innerHTML = '&#9829;'; // hunger icon
-        c.style.color = (i < Math.ceil(game.playerHunger / 2)) ? '#FF69B4' : '#555';
+        c.className = 'cupcake ' + (i < Math.ceil(game.playerHunger / 2) ? 'full' : 'empty');
         div.appendChild(c);
     }
+    div.setAttribute('aria-label', 'Hunger ' + Math.ceil(game.playerHunger) + ' of 20');
 }
 
 function updateInventoryUI() {
@@ -573,7 +664,7 @@ function updateModeIndicator() {
     }
     const btn = document.getElementById('creative-toggle');
     if (btn) {
-        btn.textContent = game.creativeMode ? '✨ Creative' : '🎮 Survival';
+        btn.textContent = game.creativeMode ? 'CREATIVE' : 'SURVIVAL';
     }
 }
 

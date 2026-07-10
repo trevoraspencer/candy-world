@@ -28,6 +28,8 @@ function setBlock(wx, wy, wz, val) {
     const idx = blockIndex(lx, wy, lz);
     if(chunk[idx] === val) return; // no-op: don't dirty mesh or save diff
     chunk[idx] = val;
+    updateLightSource(wx, wy, wz, val);
+    updateSkyHeightColumn(wx, wz);
     if(game.worldLoaded && typeof recordBlockEdit === 'function') recordBlockEdit(wx, wy, wz, val);
     game.dirtyChunks.add(key);
     // Mark neighbors dirty if on edge
@@ -35,6 +37,74 @@ function setBlock(wx, wy, wz, val) {
     if(lx === 15 && cx < WORLD_CX-1) game.dirtyChunks.add(chunkKey(cx+1, cz));
     if(lz === 0 && cz > 0) game.dirtyChunks.add(chunkKey(cx, cz-1));
     if(lz === 15 && cz < WORLD_CZ-1) game.dirtyChunks.add(chunkKey(cx, cz+1));
+}
+
+function worldPositionKey(x, y, z) { return x + ',' + y + ',' + z; }
+
+function updateLightSource(x, y, z, blockId) {
+    const key = worldPositionKey(x, y, z);
+    const entry = BLOCK_REGISTRY[blockId];
+    if(entry && entry.emission > 0) game.lightSources.set(key, entry.emission);
+    else game.lightSources.delete(key);
+    if(!game.worldLoaded) return;
+    const radius = 8;
+    for(let cz = Math.max(0, (z - radius) >> 4); cz <= Math.min(WORLD_CZ - 1, (z + radius) >> 4); cz++) {
+        for(let cx = Math.max(0, (x - radius) >> 4); cx <= Math.min(WORLD_CX - 1, (x + radius) >> 4); cx++) {
+            game.dirtyChunks.add(chunkKey(cx, cz));
+        }
+    }
+}
+
+function rebuildLightSources() {
+    game.lightSources.clear();
+    for(const [key, chunk] of game.chunks) {
+        const cx = Math.floor(key / WORLD_CZ), cz = key % WORLD_CZ;
+        for(let y = 0; y < CHUNK_H; y++) for(let z = 0; z < CHUNK_D; z++) for(let x = 0; x < CHUNK_W; x++) {
+            const blockId = chunk[blockIndex(x, y, z)];
+            const entry = BLOCK_REGISTRY[blockId];
+            if(entry && entry.emission > 0) {
+                game.lightSources.set(worldPositionKey(cx * CHUNK_W + x, y, cz * CHUNK_D + z), entry.emission);
+            }
+        }
+    }
+    for(let z = 0; z < WORLD_D; z++) for(let x = 0; x < WORLD_W; x++) updateSkyHeightColumn(x, z);
+}
+
+function updateSkyHeightColumn(x, z) {
+    if(x < 0 || x >= WORLD_W || z < 0 || z >= WORLD_D) return;
+    let height = 0;
+    for(let y = CHUNK_H - 1; y >= 0; y--) {
+        const block = getBlock(x, y, z);
+        if(isSolid(block) && !isTransparent(block)) { height = y + 1; break; }
+    }
+    game.skyHeightMap[z * WORLD_W + x] = height;
+}
+
+function getSkyLightAt(x, y, z) {
+    if(x < 0 || x >= WORLD_W || z < 0 || z >= WORLD_D || y >= CHUNK_H) return 1;
+    x = Math.floor(x); y = Math.floor(y); z = Math.floor(z);
+    if(y >= game.skyHeightMap[z * WORLD_W + x]) return 1;
+    for(let distance = 1; distance <= 5; distance++) {
+        const candidates = [[x-distance,z],[x+distance,z],[x,z-distance],[x,z+distance]];
+        for(const candidate of candidates) {
+            const sx = candidate[0], sz = candidate[1];
+            if(sx < 0 || sx >= WORLD_W || sz < 0 || sz >= WORLD_D) return 0.5;
+            if(y >= game.skyHeightMap[sz * WORLD_W + sx]) return 0.58 - distance * 0.07;
+        }
+    }
+    return 0;
+}
+
+function getBlockLightAt(x, y, z) {
+    let strongest = 0;
+    for(const [key, emission] of game.lightSources) {
+        const parts = key.split(',');
+        const distance = Math.abs(x - Number(parts[0])) + Math.abs(y - Number(parts[1])) + Math.abs(z - Number(parts[2]));
+        if(distance > 8) continue;
+        strongest = Math.max(strongest, emission * Math.max(0, 1 - distance / 9));
+        if(strongest >= 0.95) break;
+    }
+    return strongest;
 }
 
 // ====== BIOME GENERATION ======
@@ -65,7 +135,7 @@ function generateBiomeMap() {
             if(coastFactor > 0.18) biome = BIOME_BEACH;
             else if(temp > 0.55 && moist > 0.5) biome = BIOME_FOREST;
             else if(temp < 0.4 && moist > 0.5) biome = BIOME_MOUNTAINS;
-            else if(temp < 0.4 && moist < 0.4) biome = BIOME_DEEP_DARK;
+            else if(temp < 0.4 && moist < 0.4) biome = game.generatorVersion >= 2 ? BIOME_PLAINS : BIOME_DEEP_DARK;
             else biome = BIOME_PLAINS;
             game.biomeMap[z * WORLD_W + x] = biome;
         }
@@ -144,14 +214,34 @@ function generateChunk(cx, cz) {
                 else if(y === h) block = surface;
                 else if(y <= WATER_LEVEL) block = WATER;
 
+                const undergroundDark = game.generatorVersion >= 2 && y < 21 && noise3D(wx*.018+731,y*.025+91,wz*.018+419) > .53;
+                if(undergroundDark && block === STONE) block = DARK_STONE;
+
+                // Coordinate-stable caves and near-surface entrances.
+                if(game.generatorVersion >= 2 && y > 2 && y < h - 2 && (block === STONE || block === DARK_STONE || block === DIRT)) {
+                    const tunnel=noise3D(wx*.042+33,y*.061+77,wz*.042+115);
+                    const detail=noise3D(wx*.086+211,y*.074+19,wz*.086+307);
+                    const entranceField=noise2D(wx*.028+1401,wz*.028+1709);
+                    const cave=tunnel>.66&&detail>.43;
+                    const entrance=entranceField>.79&&y>h-10&&tunnel>.57;
+                    if(cave||entrance) block=AIR;
+                }
+
                 // Ores (only in stone)
                 if(block === STONE || block === DARK_STONE) {
-                    if(y < 48 && noise3D(wx*0.08, y*0.08, wz*0.08) > 0.7) block = IRON_ORE;
-                    else if(y < 32 && noise3D(wx*0.06+100, y*0.06, wz*0.06+100) > 0.75) block = GOLD_ORE;
-                    else if(y < 28 && noise3D(wx*0.05+200, y*0.05, wz*0.05+200) > 0.78) block = LAPIS_ORE;
-                    else if(y < 16 && noise3D(wx*0.05+300, y*0.05, wz*0.05+300) > 0.8) block = REDSTONE_ORE;
-                    else if(y < 16 && noise3D(wx*0.04+400, y*0.04, wz*0.04+400) > 0.82) block = DIAMOND_ORE;
-                    else if(y < 8 && noise3D(wx*0.03+500, y*0.03, wz*0.03+500) > 0.85) block = NETHERITE_ORE;
+                    if(game.generatorVersion < 2) {
+                        if(y < 48 && noise3D(wx*0.08,y*0.08,wz*0.08)>0.7) block=IRON_ORE;
+                        else if(y < 32 && noise3D(wx*.06+100,y*.06,wz*.06+100)>.75) block=GOLD_ORE;
+                        else if(y < 28 && noise3D(wx*.05+200,y*.05,wz*.05+200)>.78) block=LAPIS_ORE;
+                        else if(y < 16 && noise3D(wx*.05+300,y*.05,wz*.05+300)>.8) block=REDSTONE_ORE;
+                        else if(y < 16 && noise3D(wx*.04+400,y*.04,wz*.04+400)>.82) block=DIAMOND_ORE;
+                        else if(y < 8 && noise3D(wx*.03+500,y*.03,wz*.03+500)>.85) block=NETHERITE_ORE;
+                    } else if(y < 46 && noise3D(wx*0.08, y*0.08, wz*0.08) > 0.72) block = IRON_ORE;
+                    else if(y < 30 && noise3D(wx*0.06+100, y*0.06, wz*0.06+100) > 0.77) block = GOLD_ORE;
+                    else if(y < 26 && noise3D(wx*0.05+200, y*0.05, wz*0.05+200) > 0.79) block = LAPIS_ORE;
+                    else if(y < 18 && noise3D(wx*0.05+300, y*0.05, wz*0.05+300) > 0.81) block = REDSTONE_ORE;
+                    else if(y < 14 && noise3D(wx*0.04+400, y*0.04, wz*0.04+400) > 0.83) block = DIAMOND_ORE;
+                    else if(y < 7 && noise3D(wx*0.03+500, y*0.03, wz*0.03+500) > 0.86) block = NETHERITE_ORE;
                 }
 
                 data[blockIndex(lx, y, lz)] = block;
@@ -269,6 +359,50 @@ function generateTrees() {
                 }
             }
         }
+    }
+}
+
+function placeBiomeProp(wx, wz, h, biome, variant) {
+    const setIfAir = (x, y, z, block) => {
+        if(getBlock(x, y, z) === AIR) setBlock(x, y, z, block);
+    };
+    if(biome === BIOME_FOREST) {
+        if(variant === 0) for(let y=1;y<=2;y++) setIfAir(wx,h+y,wz,CANDY_CANE);
+        else if(variant === 1) { setIfAir(wx,h+1,wz,LOLLIPOP_STICK); setIfAir(wx,h+2,wz,FROSTING_WHITE); }
+        else { setIfAir(wx,h+1,wz,DIRT); if(hash2D(wx,wz)>0.5) setIfAir(wx+1,h+1,wz,DIRT); }
+    } else if(biome === BIOME_MOUNTAINS) {
+        if(variant === 0) for(let y=1;y<=3;y++) setIfAir(wx,h+y,wz,GLASS);
+        else if(variant === 1) { setIfAir(wx,h+1,wz,FROSTING_WHITE); setIfAir(wx+1,h+1,wz,FROSTING_WHITE); }
+        else { setIfAir(wx,h+1,wz,STONE); setIfAir(wx,h+2,wz,SNOW); setIfAir(wx+1,h+1,wz,STONE); }
+    } else if(biome === BIOME_DEEP_DARK) {
+        if(variant === 0) for(let y=1;y<=3;y++) setIfAir(wx,h+y,wz,DARK_STONE);
+        else if(variant === 1) { setIfAir(wx,h+1,wz,MUSHROOM_STALK); setIfAir(wx,h+2,wz,MUSHROOM_CAP); }
+        else { setIfAir(wx,h+1,wz,REDSTONE_ORE); setIfAir(wx+1,h+1,wz,DARK_GRASS); }
+    } else if(biome === BIOME_PLAINS) {
+        if(variant === 0) { setIfAir(wx,h+1,wz,LOLLIPOP_TOP); setIfAir(wx+1,h+1,wz,LOLLIPOP_TOP); }
+        else if(variant === 1) { setIfAir(wx,h+1,wz,LOLLIPOP_STICK); setIfAir(wx,h+2,wz,FROSTING_PINK); }
+        else { setIfAir(wx,h+1,wz,SPRINKLE); setIfAir(wx+1,h+1,wz,SPRINKLE); }
+    } else if(biome === BIOME_BEACH) {
+        if(variant === 0) { setIfAir(wx,h+1,wz,GLASS); setIfAir(wx,h+2,wz,GLASS); }
+        else if(variant === 1) { setIfAir(wx,h+1,wz,SUGAR_BLOCK); setIfAir(wx+1,h+1,wz,FROSTING_PINK); }
+        else { setIfAir(wx,h+1,wz,FROSTING_WHITE); setIfAir(wx-1,h+1,wz,FROSTING_WHITE); }
+    }
+}
+
+function generateBiomeProps(spawnX, spawnZ) {
+    game.biomePropCounts = [0,0,0,0,0];
+    for(let wz=3; wz<WORLD_D-3; wz++) for(let wx=3; wx<WORLD_W-3; wx++) {
+        const dx=wx-spawnX, dz=wz-spawnZ;
+        if(dx*dx+dz*dz < 15*15) continue;
+        const biome = getBiome(wx,wz);
+        const chance = hash2D(wx*157+biome*991,wz*263+1701);
+        if(chance > 0.0065) continue;
+        const h = getTerrainHeight(wx,wz,biome);
+        const surface = getBlock(wx,h,wz);
+        if(h <= WATER_LEVEL || getBlock(wx,h+1,wz) !== AIR || surface !== getSurfaceBlock(biome)) continue;
+        const variant = Math.floor(hash2D(wx*313+7,wz*419+11)*3);
+        placeBiomeProp(wx,wz,h,biome,variant);
+        game.biomePropCounts[biome]++;
     }
 }
 
@@ -525,6 +659,14 @@ function getFaceTileIndex(block, face, chunk, cx, cz, lx, ly, lz) {
     const tiles = BLOCK_TILES[block];
     let tileIdx = tiles[face.tileType];
 
+    const wx = cx * CHUNK_W + lx, wz = cz * CHUNK_D + lz;
+    const variant = Math.floor(hash2D(wx * 17 + ly * 31 + block * 101, wz * 29 + face.tileType * 43) * 4);
+    if(block === STONE) tileIdx = [0,40,41,42][variant];
+    else if(block === DIRT) tileIdx = [1,43,44,45][variant];
+    else if(block === GRASS && face.tileType === TILE_TOP) tileIdx = [2,46,47,48][variant];
+    else if(block === GRASS && face.tileType === TILE_SIDE) tileIdx = [3,49,50,51][variant];
+    else if(block === GRASS && face.tileType === TILE_BOTTOM) tileIdx = [1,43,44,45][variant];
+
     if(face.tileType !== TILE_SIDE || face.ny !== 0) return tileIdx;
     if(block !== GRASS && block !== DARK_GRASS && block !== SNOW) return tileIdx;
 
@@ -673,10 +815,15 @@ function meshChunk(cx, cz) {
                     const idx = (meshCornerAO[0] + meshCornerAO[2] > meshCornerAO[1] + meshCornerAO[3])
                         ? MESH_IDX_FLIPPED : MESH_IDX_NORMAL;
                     const nIdx = face.nIdx;
+                    const lightX = ox + lx + face.nx;
+                    const lightY = ly + face.ny;
+                    const lightZ = oz + lz + face.nz;
+                    const skyLight = getSkyLightAt(lightX, lightY, lightZ);
+                    const blockLight = getBlockLightAt(lightX, lightY, lightZ);
                     for(let k = 0; k < 6; k++) {
                         const i = idx[k];
                         verts.push(meshCornerX[i], meshCornerY[i], meshCornerZ[i],
-                                   meshCornerU[i], meshCornerV[i], nIdx, meshCornerAO[i]);
+                                   meshCornerU[i], meshCornerV[i], nIdx, meshCornerAO[i], skyLight, blockLight);
                         if(isTranslucentBlock) verts.push(isWaterBlock ? 0 : 1);
                     }
                 }
@@ -719,14 +866,14 @@ function meshChunk(cx, cz) {
         game.gl.bindVertexArray(mesh.vao);
         game.gl.bindBuffer(game.gl.ARRAY_BUFFER, mesh.vbo);
         game.gl.bufferData(game.gl.ARRAY_BUFFER, data, game.gl.STATIC_DRAW);
-        // aPos: 3 floats, aUV: 2 floats, aNorm: 1 float, aAO: 1 float = 7 floats * 4 = 28 bytes
-        const stride = 28;
+        const stride = 36;
         bindMeshAttrib(tAPos, 3, stride, 0);
         bindMeshAttrib(tAUV, 2, stride, 12);
         bindMeshAttrib(tANorm, 1, stride, 20);
         bindMeshAttrib(tAAO, 1, stride, 24);
+        bindMeshAttrib(tALight, 2, stride, 28);
         game.gl.bindVertexArray(null);
-        mesh.vertCount = opaqueVerts.length / 7;
+        mesh.vertCount = opaqueVerts.length / 9;
     }
 
     // Water mesh
@@ -737,14 +884,15 @@ function meshChunk(cx, cz) {
         game.gl.bindVertexArray(mesh.waterVao);
         game.gl.bindBuffer(game.gl.ARRAY_BUFFER, mesh.waterVbo);
         game.gl.bufferData(game.gl.ARRAY_BUFFER, data, game.gl.STATIC_DRAW);
-        const stride = 32;
+        const stride = 40;
         bindMeshAttrib(wAPos, 3, stride, 0);
         bindMeshAttrib(wAUV, 2, stride, 12);
         bindMeshAttrib(wANorm, 1, stride, 20);
         bindMeshAttrib(wAAO, 1, stride, 24);
-        bindMeshAttrib(wAMaterial, 1, stride, 28);
+        bindMeshAttrib(wALight, 2, stride, 28);
+        bindMeshAttrib(wAMaterial, 1, stride, 36);
         game.gl.bindVertexArray(null);
-        mesh.waterVertCount = waterVerts.length / 8;
+        mesh.waterVertCount = waterVerts.length / 10;
     }
 
     game.chunkMeshes.set(key, mesh);

@@ -209,6 +209,7 @@ function doCraft(recipe) {
         removeItem(ing.id, ing.count);
     }
     addItem(recipe.result.id, recipe.result.count);
+    CandyEvents.emit('itemCrafted', { itemId:recipe.result.id, count:recipe.result.count });
     // Quest hook: treat crafting
     if (typeof isTreatItem === 'function' && isTreatItem(recipe.result.id)) {
         if (typeof advanceQuest === 'function') {

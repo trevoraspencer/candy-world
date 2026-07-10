@@ -39,3 +39,19 @@ function getToolMultiplier(toolId, blockType) {
     if (PICKAXES.has(toolId) || AXES.has(toolId) || SHOVELS.has(toolId)) return base * 0.4;
     return base * 0.5; // swords
 }
+
+function getToolTier(toolId) {
+    if(!isToolItem(toolId)) return -1;
+    return Math.max(0,Math.min(5,Math.floor((toolId-110)/4)));
+}
+
+function getBlockDrops(blockId, toolId, seed) {
+    const tier=getToolTier(toolId);
+    const requirements={ [IRON_ORE]:1,[GOLD_ORE]:2,[LAPIS_ORE]:1,[REDSTONE_ORE]:2,[DIAMOND_ORE]:2,[NETHERITE_ORE]:3 };
+    if(Object.prototype.hasOwnProperty.call(requirements,blockId)&&(!PICKAXES.has(toolId)||tier<requirements[blockId])) return [];
+    if(blockId===GRASS) return [{id:DIRT,count:1}];
+    if(blockId===LEAVES) return hash2D(seed||0,blockId*17)>.62?[{id:ITEM_SUGAR,count:1}]:[];
+    if(blockId===CANDY_CANE) return [{id:ITEM_SUGAR,count:2}];
+    if(blockId===WATER||blockId===AIR||blockId===BEDROCK) return [];
+    return [{id:blockId,count:1}];
+}

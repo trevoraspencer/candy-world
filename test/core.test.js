@@ -86,3 +86,22 @@ test('render sizing preserves CSS size and supports capped quality scales', () =
     assert.equal(Core.computeRenderSize(1280, 720, 2, 0.5, 2).height, 720);
     assert.equal(Core.computeRenderSize(800, 600, 4, 1, 2).width, 1600);
 });
+
+test('scheduled weather is deterministic and biome-valid', () => {
+    for(let schedule = 0; schedule < 200; schedule++) {
+        for(let biome = 0; biome <= 4; biome++) {
+            const weather = Core.selectScheduledWeather(schedule, biome);
+            assert.equal(weather, Core.selectScheduledWeather(schedule, biome));
+            if(weather === 'sugar-snow') assert.equal(biome, 1);
+            if(weather === 'sherbet-mist') assert.ok(biome === 2 || biome === 4);
+        }
+    }
+});
+
+test('combat damage distinguishes sword tiers and rejects non-swords', () => {
+    assert.equal(Core.getSwordDamage(113,113),4);
+    assert.equal(Core.getSwordDamage(117,113),5);
+    assert.equal(Core.getSwordDamage(129,113),8);
+    assert.equal(Core.getSwordDamage(133,113),10);
+    assert.equal(Core.getSwordDamage(126,113),1);
+});

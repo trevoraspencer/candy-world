@@ -2,29 +2,56 @@
 
 // ====== WORLD GENERATION & LOADING ======
 function findPlayerSpawn() {
-    let bestX = 128, bestZ = 128, bestH = 0;
+    let bestX = 128, bestZ = 128, bestScore = -Infinity;
     for(let dz = -16; dz <= 16; dz += 4) {
         for(let dx = -16; dx <= 16; dx += 4) {
             const sx = 128 + dx, sz = 128 + dz;
             const b = getBiome(sx, sz);
-            const biomeBonus = (b === BIOME_BEACH) ? -10 : 0;
-            const h = getTerrainHeight(sx, sz, b) + biomeBonus;
-            if(h > bestH) { bestH = h; bestX = sx; bestZ = sz; }
+            const h = getTerrainHeight(sx, sz, b);
+            let slope=0;
+            for(const off of [[3,0],[-3,0],[0,3],[0,-3]]) slope=Math.max(slope,Math.abs(h-getTerrainHeight(sx+off[0],sz+off[1],getBiome(sx+off[0],sz+off[1]))));
+            const biomeScore=b===BIOME_PLAINS?16:b===BIOME_FOREST?12:b===BIOME_MOUNTAINS?2:b===BIOME_DEEP_DARK?-8:-20;
+            const score=biomeScore-slope*5-Math.sqrt(dx*dx+dz*dz)*.08;
+            if(h>WATER_LEVEL+1&&h<CHUNK_H-12&&score>bestScore){bestScore=score;bestX=sx;bestZ=sz;}
         }
     }
-    let spawnY = WATER_LEVEL + 2;
-    for(let y = CHUNK_H - 2; y >= 0; y--) {
-        if(isSolid(getBlock(bestX, y, bestZ)) && !isSolid(getBlock(bestX, y + 1, bestZ))) {
-            spawnY = y + 2;
-            break;
-        }
-    }
+    const spawnY=getTerrainHeight(bestX,bestZ,getBiome(bestX,bestZ))+1;
     return { bestX, bestZ, spawnY };
+}
+
+function prepareFreshSpawn(spawn) {
+    const radius=7;
+    for(let dz=-radius;dz<=radius;dz++) for(let dx=-radius;dx<=radius;dx++) {
+        if(dx*dx+dz*dz>radius*radius) continue;
+        const x=spawn.bestX+dx,z=spawn.bestZ+dz;
+        const ground=getTerrainHeight(x,z,getBiome(x,z));
+        for(let y=ground+1;y<Math.min(CHUNK_H,ground+14);y++) if(getBlock(x,y,z)!==AIR)setBlock(x,y,z,AIR);
+    }
+    const markerX=spawn.bestX+5, markerZ=spawn.bestZ;
+    const markerY=getTerrainHeight(markerX,markerZ,getBiome(markerX,markerZ));
+    for(let y=1;y<=3;y++) setBlock(markerX,markerY+y,markerZ,CANDY_CANE_PILLAR);
+    setBlock(markerX,markerY+4,markerZ,FROSTING_WHITE);
+    const treeX=spawn.bestX+10,treeZ=spawn.bestZ+2;
+    const treeBiome=getBiome(treeX,treeZ),treeY=getTerrainHeight(treeX,treeZ,treeBiome);
+    if(treeY>WATER_LEVEL&&getBlock(treeX,treeY+1,treeZ)===AIR) placeTree(treeX,treeZ,treeY,treeBiome===BIOME_BEACH?BIOME_PLAINS:treeBiome);
+    carveSpawnCaveEntrance(spawn.bestX-11,spawn.bestZ-5);
+}
+
+function carveSpawnCaveEntrance(startX,startZ) {
+    const surface=getTerrainHeight(startX,startZ,getBiome(startX,startZ));
+    for(let step=0;step<16;step++) {
+        const x=startX+Math.floor(step/2),z=startZ;
+        const floorY=surface-Math.floor(step/2);
+        for(let dx=0;dx<2;dx++) for(let dy=1;dy<=3;dy++) setBlock(x+dx,floorY+dy,z,AIR);
+        setBlock(x,floorY,z,STONE);setBlock(x+1,floorY,z,STONE);
+    }
 }
 
 async function loadWorld() {
     const loadbar = document.getElementById('loadbar-inner');
     const loadText = document.getElementById('load-text');
+    const preloadedSave = loadSavedGame();
+    game.generatorVersion = preloadedSave ? (preloadedSave.generatorVersion || 1) : 2;
 
     // Generate biome map
     loadText.textContent = 'Generating biome map...';
@@ -68,7 +95,11 @@ async function loadWorld() {
     await new Promise(r => setTimeout(r, 10));
     const spawn = findPlayerSpawn();
 
-    loadSavedGame();
+    const existingSave = preloadedSave;
+    if(!existingSave) prepareFreshSpawn(spawn);
+
+    loadText.textContent = 'Sprinkling biome details...';
+    if(!existingSave || existingSave.generatorVersion >= 2) generateBiomeProps(spawn.bestX, spawn.bestZ);
 
     loadText.textContent = 'Spawning creatures...';
     loadbar.style.width = '57%';
@@ -95,6 +126,8 @@ async function loadWorld() {
     loadbar.style.width = '66%';
     await new Promise(r => setTimeout(r, 10));
     applySavedBlocks();
+
+    rebuildLightSources();
 
     loadText.textContent = 'Painting item icons...';
     loadbar.style.width = '67%';
@@ -125,6 +158,7 @@ async function loadWorld() {
     game.player.y = spawn.spawnY;
     game.player.vy = 0;
     game.player.onGround = false;
+    if(!existingSave) game.spawnPoint={x:spawn.bestX+.5,y:spawn.spawnY,z:spawn.bestZ+.5};
 
     // Init game.inventory and HUD
     initInventory();
@@ -151,4 +185,5 @@ async function loadWorld() {
     requestAnimationFrame(render);
 }
 
-loadWorld();
+initializeTitleScreen();
+document.getElementById('respawn-button').addEventListener('click', respawnPlayer);
