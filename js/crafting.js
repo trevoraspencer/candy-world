@@ -269,7 +269,6 @@ function doCraft(recipe) {
     // Quest hook: treat crafting
     if (typeof isTreatItem === 'function' && isTreatItem(recipe.result.id)) {
         if (typeof advanceQuest === 'function') {
-            advanceQuest('craft-treat', recipe.result.id);
         }
     }
     return true;

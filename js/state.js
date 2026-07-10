@@ -35,6 +35,7 @@ const game = {
     worldMode: 'survival',
     difficulty: 'gentle',
     generatorVersion: 2,
+    worldSeed:'candy-default',worldName:'Candy World',worldSlot:'slot-1',
     modifiedBlocks: new Map(), // "x,y,z" -> block id, recorded after initial generation
     lightSources: new Map(), // "x,y,z" -> normalized block-light strength
     skyHeightMap: new Uint8Array(WORLD_W * WORLD_D),

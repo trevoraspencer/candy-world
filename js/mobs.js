@@ -554,9 +554,9 @@ const VILLAGER_TRADE_TEMPLATES = {
 function generateVillagerTrades(mobType) {
     const templates = VILLAGER_TRADE_TEMPLATES[mobType];
     if (!templates) return [];
-    // Pick 3-4 random trades
-    const shuffled = [...templates].sort(() => Math.random() - 0.5);
-    return shuffled.slice(0, 3 + Math.floor(Math.random() * 2));
+    const args=Array.prototype.slice.call(arguments,1),rng=CandyCore.createRng(game.worldSeed||'legacy-candy-world','villager-trades',mobType,...args);
+    const ranked=templates.map((trade,index)=>({trade,rank:rng(),index})).sort((a,b)=>a.rank-b.rank||a.index-b.index);
+    return ranked.slice(0,3+(rng()>.55?1:0)).map(entry=>JSON.parse(JSON.stringify(entry.trade)));
 }
 
 function spawnMob(type, x, y, z, baby) {
@@ -573,6 +573,7 @@ function spawnMob(type, x, y, z, baby) {
         built: false,
         tamed: false,
         petName: '',
+        petCommand:'follow',affection:0,reputation:0,ambient:'blink',ambientTimer:1,
         maxHealth: type===MOB_WARDEN?30:(type===MOB_CANDY_VILLAGER||type===MOB_GINGER_VILLAGER?14:10),
         health: type===MOB_WARDEN?30:(type===MOB_CANDY_VILLAGER||type===MOB_GINGER_VILLAGER?14:10),
         hurtTime:0,
@@ -589,7 +590,9 @@ function spawnMob(type, x, y, z, baby) {
         _prevGeom: null
     };
     if (type === MOB_CANDY_VILLAGER || type === MOB_GINGER_VILLAGER) {
-        mob.trades = generateVillagerTrades(type);
+        const identity=CandyCore.mixSeed(game.worldSeed||'legacy-candy-world','villager',Math.floor(x),Math.floor(z),type);
+        mob.profession=['baker','builder','gardener','map-maker'][identity%4];mob.identity=identity;
+        mob.trades = generateVillagerTrades(type,identity);
     }
     game.mobs.push(mob);
     return mob;
@@ -905,7 +908,10 @@ function updateMobs(dt) {
         if (mob.tamed) {
             const tdx = mob.x - game.player.x, tdz = mob.z - game.player.z;
             const tDist = Math.sqrt(tdx * tdx + tdz * tdz);
-            if (tDist > 3.5) {
+            if(tDist>24&&mob.petCommand!=='sit'){const safe=findNearbyDryLand(game.player.x,game.player.z,5);if(safe){mob.x=safe.x;mob.z=safe.z;mob.y=findGround(Math.floor(safe.x),Math.floor(safe.z));mob.vx=mob.vy=mob.vz=0;CandyEvents.emit('petRecovered',{position:mob});}}
+            if(mob.petCommand==='sit'){mob.state='sit';mob.vx=mob.vz=0;}
+            else if(mob.petCommand==='wander'&&tDist<10){if(mob.state==='follow')mob.state='wander';}
+            else if (tDist > 3.5) {
                 mob.state = 'follow';
                 mob.targetYaw = Math.atan2(game.player.x - mob.x, game.player.z - mob.z);
                 mob.stateTimer = 2;
@@ -926,6 +932,8 @@ function updateMobs(dt) {
             }
         }
         } // end else (untamed mob state transitions)
+
+        mob.ambientTimer=(mob.ambientTimer||0)-dt;if(mob.ambientTimer<=0&&mob.state==='idle'){const phase=CandyCore.mixSeed(game.worldSeed||'legacy',mob._mobId,Math.floor(game.gameTime/3))%3;mob.ambient=mob.type===MOB_CHICKEN?(phase?'peck':'blink'):mob.type===MOB_COW?(phase?'graze':'tail-swish'):mob.type===MOB_PIG?(phase?'sniff':'ear-wiggle'):mob.type===MOB_SHEEP?(phase?'graze':'head-bob'):(phase?'greet':'blink');mob.ambientTimer=2+phase;mob.state=mob.ambient;mob.stateTimer=.7;}
 
         // Follow state: game.player holds treat within 8 blocks (untamed animals only)
         const dx = mob.x - game.player.x, dz = mob.z - game.player.z;
@@ -1291,8 +1299,8 @@ function openTradePanel(mob) {
                 // Execute trade
                 for (const g of trade.give) removeItem(g.id, g.count);
                 addItem(trade.receive.id, trade.receive.count);
-                // Quest hook: trade completion
-                if (typeof advanceQuest === 'function') advanceQuest('complete-trade');
+                mob.reputation=Math.min(100,(mob.reputation||0)+1);
+                CandyEvents.emit('tradeCompleted',{profession:mob.profession||'candy-maker',position:mob});
                 openTradePanel(mob); // refresh
                 updateHotbar();
             });
@@ -1420,12 +1428,7 @@ function tameAnimal(mob) {
     }
 
     // Quest hooks for taming
-    if (typeof advanceQuest === 'function') {
-        advanceQuest('tame-animal');
-        if (mob.type === MOB_UNICORN) {
-            advanceQuest('tame-unicorn');
-        }
-    }
+    if (mob.type === MOB_UNICORN) CandyEvents.emit('unicornTamed',{type:mob.type,position:mob});
 
     if (typeof scheduleSaveGame === 'function') scheduleSaveGame();
     updatePetPanel();
@@ -1435,6 +1438,7 @@ function renamePet(mob, newName) {
     mob.petName = newName || MOB_NAMES[mob.type];
     if (typeof scheduleSaveGame === 'function') scheduleSaveGame();
 }
+function setPetCommand(pet,command){if(!pet||!['follow','sit','wander'].includes(command))return;pet.petCommand=command;pet.state=command==='sit'?'sit':command;pet.stateTimer=command==='sit'?999:1;CandyEvents.emit('ui',{confirm:true});scheduleSaveGame();updatePetPanel();}
 
 function updatePetPanel() {
     const list = document.getElementById('pet-list');
@@ -1476,6 +1480,8 @@ function updatePetPanel() {
             e.stopPropagation(); // prevent game game.keys while typing
         });
         row.appendChild(nameInput);
+
+        const commands=document.createElement('div');commands.className='pet-commands';for(const command of ['follow','sit','wander']){const button=document.createElement('button');button.type='button';button.textContent=command;button.setAttribute('aria-pressed',String((pet.petCommand||'follow')===command));button.addEventListener('click',()=>setPetCommand(pet,command));commands.appendChild(button);}row.appendChild(commands);
 
         list.appendChild(row);
     }

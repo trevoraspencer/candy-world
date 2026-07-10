@@ -50,8 +50,9 @@ function carveSpawnCaveEntrance(startX,startZ) {
 async function loadWorld() {
     const loadbar = document.getElementById('loadbar-inner');
     const loadText = document.getElementById('load-text');
-    const preloadedSave = loadSavedGame();
+    const preloadedSave = await loadSavedGameAsync();
     game.generatorVersion = preloadedSave ? (preloadedSave.generatorVersion || 1) : 2;
+    if(preloadedSave){game.worldSeed=typeof preloadedSave.worldSeed==='string'?preloadedSave.worldSeed:'legacy-candy-world';game.worldName=typeof preloadedSave.worldName==='string'?preloadedSave.worldName:'Legacy Candy World';}
 
     // Generate biome map
     loadText.textContent = 'Generating biome map...';
@@ -72,11 +73,11 @@ async function loadWorld() {
         for(let cx = 0; cx < WORLD_CX; cx++) {
             game.chunks.set(chunkKey(cx, cz), generateChunk(cx, cz));
             generated++;
-            if(performance.now() - lastYield > 16) {
+            if(performance.now() - lastYield > 16 && generated < totalChunks - 1) {
                 const pct = 5 + (generated / totalChunks) * 45;
                 loadbar.style.width = pct + '%';
                 loadText.textContent = `Generating terrain... ${generated}/${totalChunks} chunks`;
-                await new Promise(r => setTimeout(r, 0));
+                await new Promise(r => setTimeout(r, 1));
                 lastYield = performance.now();
             }
         }
@@ -147,16 +148,10 @@ async function loadWorld() {
         for(let cx = 0; cx < WORLD_CX; cx++) {
             meshChunk(cx, cz);
             meshed++;
-            if(performance.now() - lastYield > 16) {
-                const pct = 67 + (meshed / totalChunks) * 28;
-                loadbar.style.width = pct + '%';
-                loadText.textContent = `Building meshes... ${meshed}/${totalChunks}`;
-                await new Promise(r => setTimeout(r, 0));
-                lastYield = performance.now();
-            }
         }
     }
     game.dirtyChunks.clear();
+    loadText.textContent = 'Positioning your explorer...';
 
     game.player.x = spawn.bestX + 0.5;
     game.player.z = spawn.bestZ + 0.5;
@@ -166,8 +161,10 @@ async function loadWorld() {
     if(!existingSave) game.spawnPoint={x:spawn.bestX+.5,y:spawn.spawnY,z:spawn.bestZ+.5};
 
     // Init game.inventory and HUD
+    loadText.textContent = 'Packing your candy basket...';
     initInventory();
     applySavedPlayerState();
+    loadText.textContent = 'Gathering nearby friends...';
     ensureAnimalsNearSpawn(game.player.x, game.player.z);
     updateHotbar();
     updateHearts();
@@ -191,4 +188,5 @@ async function loadWorld() {
 }
 
 initializeTitleScreen();
+initializeWorldSlotPicker();
 document.getElementById('respawn-button').addEventListener('click', respawnPlayer);

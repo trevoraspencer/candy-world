@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Sweet, Sweet World</title>
 <link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=22">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -22,7 +22,11 @@
       <option value="cozy">Cozy Survival</option>
       <option value="creative">Creative</option>
     </select>
+    <label>World slot <select id="world-slot"><option value="slot-1">World 1</option><option value="slot-2">World 2</option><option value="slot-3">World 3</option></select></label>
+    <label>World name <input id="new-world-name" maxlength="32" value="Candy World"></label>
+    <label>Seed <input id="new-world-seed" maxlength="48" value="candy-default"></label>
     <button id="new-world" type="button">New World</button>
+    <div class="world-slot-actions"><button id="duplicate-world" type="button">Duplicate</button><button id="export-world" type="button">Export JSON</button><button id="import-world" type="button">Import JSON</button><button id="delete-world" type="button">Delete</button><input id="import-world-file" type="file" accept="application/json" hidden></div>
     <button class="open-settings" type="button">Settings</button>
     <div id="save-summary" role="status"></div>
   </div>
@@ -32,7 +36,7 @@
   <h1>Sweet, Sweet World</h1>
   <p>Generating candy world...</p>
   <div id="loadbar-outer"><div id="loadbar-inner"></div></div>
-  <div id="load-text">Initializing...</div>
+  <div id="load-text">Initializing...</div><div id="loadtext" hidden></div>
 </div>
 
 <div id="pause-overlay" class="meta-screen" aria-hidden="true">
@@ -249,32 +253,34 @@
   </div>
 </div>
 
-<script src="js/core.js?v=18"></script>
+<script src="js/core.js?v=32"></script>
 <script src="js/math.js?v=6"></script>
-<script src="js/noise.js?v=6"></script>
+<script src="js/noise.js?v=33"></script>
 <script src="js/blocks.js?v=18"></script>
 <script src="js/items.js?v=18"></script>
-<script src="js/state.js?v=18"></script>
+<script src="js/state.js?v=33"></script>
 <script src="js/events.js?v=7"></script>
 <script src="js/audio.js?v=7"></script>
 <script src="js/effects.js?v=12"></script>
 <script src="js/tools.js?v=12"></script>
-<script src="js/crafting.js?v=18"></script>
-<script src="js/quests.js?v=7"></script>
-<script src="js/mobs.js?v=12"></script>
+<script src="js/crafting.js?v=22"></script>
+<script src="js/quests.js?v=30"></script>
+<script src="js/mobs.js?v=31"></script>
 <script src="js/webgl.js?v=18"></script>
 <script src="js/world.js?v=18"></script>
 <script src="js/drops.js?v=12"></script>
-<script src="js/oven.js?v=18"></script>
-<script src="js/utilities.js?v=18"></script>
+<script src="js/oven.js?v=22"></script>
+<script src="js/utilities.js?v=22"></script>
 <script src="js/farming.js?v=19"></script>
-<script src="js/mechanisms.js?v=20"></script>
+<script src="js/mechanisms.js?v=22"></script>
 <script src="js/structures.js?v=21"></script>
-<script src="js/persistence.js?v=18"></script>
-<script src="js/player.js?v=18"></script>
-<script src="js/input.js?v=18"></script>
-<script src="js/render.js?v=18"></script>
-<script src="js/ui.js?v=12"></script>
-<script src="js/main.js?v=12"></script>
+<script src="js/persistence-db.js?v=36"></script>
+<script src="js/persistence.js?v=39"></script>
+<script src="js/player.js?v=32"></script>
+<script src="js/input.js?v=22"></script>
+<script src="js/render.js?v=37"></script>
+<script src="js/ui.js?v=34"></script>
+<script src="js/world-slots.js?v=38"></script>
+<script src="js/main.js?v=36"></script>
 </body>
 </html>

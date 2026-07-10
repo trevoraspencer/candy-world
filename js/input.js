@@ -99,7 +99,6 @@ function handlePlaceAction() {
             CandyEvents.emit('blockPlaced', { blockId:item.id, position:{x:px2+.5,y:py2+.5,z:pz2+.5} });
             if(!game.creativeMode) removeFromSlot(game.selectedSlot);
             updateHotbar();
-            if(typeof advanceQuest === 'function') advanceQuest('place-block');
             return true;
         }
         return false;

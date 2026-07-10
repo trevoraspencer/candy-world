@@ -227,6 +227,41 @@
         return { order, visited, truncated: queue.length > 0 };
     }
 
+    function advanceQuestState(definition, state, eventType, data, dependenciesComplete) {
+        const next = Object.assign({ progress: 0, completed: false, unique: [] }, state || {});
+        next.unique = Array.isArray(next.unique) ? next.unique.slice() : [];
+        if(next.completed || definition.event !== eventType || dependenciesComplete === false) return next;
+        if(definition.unique) {
+            const value = data && typeof data === 'object' ? data[definition.unique] : data;
+            if(value != null && !next.unique.includes(value)) next.unique.push(value);
+            next.progress = next.unique.length;
+        } else if(definition.absolute) {
+            next.progress = Math.max(next.progress, Number(data && data.value != null ? data.value : data) || 0);
+        } else {
+            const amount = data && typeof data === 'object' && Number.isFinite(data.count) ? data.count : 1;
+            next.progress += Math.max(0, amount);
+        }
+        next.progress = Math.min(definition.target, Math.floor(next.progress));
+        next.completed = next.progress >= definition.target;
+        return next;
+    }
+
+    function splitStack(stack) {
+        if(!stack || !Number.isInteger(stack.id) || !Number.isInteger(stack.count) || stack.count < 1) return { cursor:null,slot:null };
+        const cursorCount=Math.ceil(stack.count/2),slotCount=stack.count-cursorCount;
+        return {cursor:{id:stack.id,count:cursorCount},slot:slotCount?{id:stack.id,count:slotCount}:null};
+    }
+
+    function transferStack(slots,fromIndex,destinationIndices,getMaxStack) {
+        const next=cloneSlots(slots),source=next[fromIndex];
+        if(!source||!Array.isArray(destinationIndices))return{ok:false,slots:cloneSlots(slots),moved:0};
+        let remaining=source.count,moved=0,max=Math.max(1,(getMaxStack||(()=>64))(source.id)||1);
+        for(const index of destinationIndices){const slot=next[index];if(!slot||slot.id!==source.id||slot.count>=max)continue;const amount=Math.min(remaining,max-slot.count);slot.count+=amount;remaining-=amount;moved+=amount;if(!remaining)break;}
+        for(const index of destinationIndices){if(!remaining)break;if(next[index])continue;const amount=Math.min(remaining,max);next[index]={id:source.id,count:amount};remaining-=amount;moved+=amount;}
+        next[fromIndex]=remaining?{id:source.id,count:remaining}:null;
+        return{ok:moved>0,slots:next,moved};
+    }
+
     return {
         hashString,
         mixSeed,
@@ -242,6 +277,9 @@
         selectScheduledWeather,
         getSwordDamage,
         advanceOven,
-        propagateBounded
+        propagateBounded,
+        advanceQuestState,
+        splitStack,
+        transferStack
     };
 });

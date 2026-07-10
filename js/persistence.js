@@ -1,7 +1,9 @@
 'use strict';
 
-const SAVE_KEY = 'candy-world-save-v2';
-const SAVE_BACKUP_KEY = SAVE_KEY + '-backup';
+let ACTIVE_WORLD_SLOT=localStorage.getItem('candy-world-active-slot')||'slot-1';
+function saveKeyForSlot(slot){return slot==='slot-1'?'candy-world-save-v2':'candy-world-save-v2-'+slot;}
+let SAVE_KEY=saveKeyForSlot(ACTIVE_WORLD_SLOT),SAVE_BACKUP_KEY=SAVE_KEY+'-backup';
+function selectWorldSlot(slot){if(!/^slot-[1-3]$/.test(slot))return false;ACTIVE_WORLD_SLOT=slot;SAVE_KEY=saveKeyForSlot(slot);SAVE_BACKUP_KEY=SAVE_KEY+'-backup';game.worldSlot=slot;localStorage.setItem('candy-world-active-slot',slot);loadedSave=null;preloadedSave=null;saveLoadAttempted=false;return true;}
 // Older builds stored the save under this accidental all-asterisks key.
 // loadSavedGame() migrates it to SAVE_KEY once, so existing saves survive.
 const LEGACY_SAVE_KEY = '***********************';
@@ -236,6 +238,7 @@ function sanitizeSavedPets(pets, stats) {
         if(Number.isFinite(petData.y)) pet.y = clampNumber(petData.y, 1, CHUNK_H - 2);
         pet.breedCooldown=clampNumber(Number(petData.breedCooldown)||0,0,600);
         pet.age=clampNumber(Number(petData.age)||0,0,300);
+        pet.command=['follow','sit','wander'].includes(petData.command)?petData.command:'follow';pet.affection=clampNumber(Number(petData.affection)||0,0,100);
         clean.push(pet);
     }
     return clean;
@@ -267,6 +270,8 @@ function sanitizeQuestSave(quests, stats) {
         if(Array.isArray(saved.craftedTreatTypes)) {
             q.craftedTreatTypes = saved.craftedTreatTypes.slice(0, 16);
         }
+        if(Array.isArray(saved.unique))q.unique=saved.unique.slice(0,32);
+        q.discovered=!!saved.discovered;
         clean[key] = q;
     }
     if(Array.isArray(quests._pendingRewards)) {
@@ -301,6 +306,9 @@ function normalizeSave(save, diagnostics) {
     if(Number.isFinite(migrated.savedAt)) clean.savedAt = Math.max(0, Math.floor(migrated.savedAt));
     clean.creativeMode = !!migrated.creativeMode;
     clean.generatorVersion=Number.isInteger(migrated.generatorVersion)?clampNumber(migrated.generatorVersion,1,2):1;
+    clean.worldSeed=typeof migrated.worldSeed==='string'&&migrated.worldSeed.trim()?migrated.worldSeed.trim().slice(0,48):'legacy-candy-world';
+    clean.worldName=typeof migrated.worldName==='string'&&migrated.worldName.trim()?migrated.worldName.replace(/[<>]/g,'').trim().slice(0,32):'Legacy Candy World';
+    clean.worldSlot=/^slot-[1-3]$/.test(migrated.worldSlot)?migrated.worldSlot:ACTIVE_WORLD_SLOT;
     const validModes=['survival','cozy','creative'];
     const validDifficulties=['peaceful','gentle','standard'];
     if(isSaveObject(migrated.worldRules)) {
@@ -332,7 +340,7 @@ function normalizeSave(save, diagnostics) {
             const coords=record[0].split(',').map(Number);if(coords.length!==3||!isWorldBlockCoord(coords[0],coords[1],coords[2]))continue;
             const state=record[1];
             if(state.type==='oven'){const oven={type:'oven',input:sanitizeInventorySlot(state.input),fuel:sanitizeInventorySlot(state.fuel),output:sanitizeInventorySlot(state.output),burnTime:clampNumber(Number(state.burnTime)||0,0,300),progress:clampNumber(Number(state.progress)||0,0,OVEN_SMELT_TIME),lit:!!state.lit,lastSimulationTime:clampNumber(Number(state.lastSimulationTime)||Date.now(),0,Date.now()+60000)};clean.blockEntities.push([record[0],oven]);}
-            else {const slots=new Array(27).fill(null);if(Array.isArray(state.slots))for(let i=0;i<27;i++)slots[i]=sanitizeInventorySlot(state.slots[i]);clean.blockEntities.push([record[0],{type:'chest',slots}]);}
+            else {const slots=new Array(27).fill(null);if(Array.isArray(state.slots))for(let i=0;i<27;i++)slots[i]=sanitizeInventorySlot(state.slots[i]);clean.blockEntities.push([record[0],{type:'chest',slots,structure:typeof state.structure==='string'?state.structure.slice(0,32):'',opened:!!state.opened}]);}
         }
     }
     if(Array.isArray(migrated.blockStates)){clean.blockStates=[];for(const record of migrated.blockStates.slice(0,100000)){if(!Array.isArray(record)||record.length!==2||typeof record[0]!=='string'||!isSaveObject(record[1]))continue;const coords=record[0].split(',').map(Number);if(coords.length!==3||!isWorldBlockCoord(coords[0],coords[1],coords[2]))continue;const state=record[1];clean.blockStates.push([record[0],{facing:clampNumber(Math.floor(Number(state.facing)||0),0,3),open:!!state.open,text:typeof state.text==='string'?state.text.replace(/[<>]/g,'').slice(0,40):'',connections:clampNumber(Math.floor(Number(state.connections)||0),0,15),growth:clampNumber(Math.floor(Number(state.growth)||0),0,7),hydrated:!!state.hydrated,on:!!state.on,powered:!!state.powered,manualOn:state.manualOn!==false,delay:clampNumber(Math.floor(Number(state.delay)||4),1,20),pulseTick:Math.max(0,Math.floor(Number(state.pulseTick)||0)),pulseUntil:Math.max(0,Math.floor(Number(state.pulseUntil)||0)),note:clampNumber(Math.floor(Number(state.note)||0),0,7)}]);}}
@@ -475,6 +483,8 @@ function loadSavedGame() {
     return loadedSave;
 }
 
+async function loadSavedGameAsync(){const local=loadSavedGame();if(local)return local;try{const raw=await CandyDB.read(SAVE_KEY);if(!raw)return null;const parsed=normalizeSave(JSON.parse(raw),createSaveDiagnostics());if(parsed){loadedSave=parsed;loadedSaveSource='indexeddb';return parsed;}}catch(error){console.warn('IndexedDB recovery failed:',error);}return null;}
+
 function applySavedBlocks() {
     if(!loadedSave) loadSavedGame();
     if(!loadedSave || !Array.isArray(loadedSave.blocks)) return;
@@ -514,10 +524,12 @@ function noteDroppedSavedPet() {
 }
 
 function applySavedPlayerState() {
+    document.getElementById('load-text').textContent='Restoring player profile...';
     if(!loadedSave) loadSavedGame();
     if(!loadedSave) return;
 
     game.generatorVersion=loadedSave.generatorVersion||1;
+    game.worldSeed=typeof loadedSave.worldSeed==='string'?loadedSave.worldSeed:'legacy-candy-world';game.worldName=typeof loadedSave.worldName==='string'?loadedSave.worldName:'Legacy Candy World';
 
     if(isSaveObject(loadedSave.worldRules)) {
         game.worldMode=loadedSave.worldRules.mode;
@@ -533,6 +545,7 @@ function applySavedPlayerState() {
     if(Array.isArray(loadedSave.blockEntities))game.blockEntities=new Map(loadedSave.blockEntities);
     if(Array.isArray(loadedSave.blockStates))game.blockStates=new Map(loadedSave.blockStates);
     if(Array.isArray(loadedSave.itemDrops))game.itemDrops=loadedSave.itemDrops.map(drop=>({...drop}));
+    document.getElementById('load-text').textContent='Restoring companions...';
 
     if(isSaveObject(loadedSave.player)) {
         const p = loadedSave.player;
@@ -604,6 +617,7 @@ function applySavedPlayerState() {
                 breedCooldown:petData.breedCooldown||0,
                 age:petData.age||0,
                 petName: sanitizePetName(petData.name, petData.type),
+                petCommand:petData.command||'follow',affection:petData.affection||0,
                 animTime: 0,
                 headYaw: 0,
                 variant: hash2D(Math.floor(px * 19.3 + pz * 7.7), Math.floor(py * 3.1 + petData.type * 11)),
@@ -617,10 +631,12 @@ function applySavedPlayerState() {
         }
     }
 
+    document.getElementById('load-text').textContent='Restoring Quest Book...';
     // Restore quest state
     if(typeof loadQuestSaveData === 'function') {
         loadQuestSaveData(loadedSave.quests);
     }
+    document.getElementById('load-text').textContent='Restoring discoveries...';
 
     // Restore visited biomes
     if(Array.isArray(loadedSave.visitedBiomes)) {
@@ -666,6 +682,7 @@ function serializeTamedPets() {
             z: clampNumber(mob.z, 1, WORLD_D - 2),
             breedCooldown:clampNumber(Number(mob.breedCooldown)||0,0,600),
             age:clampNumber(Number(mob.age)||0,0,300)
+            ,command:['follow','sit','wander'].includes(mob.petCommand)?mob.petCommand:'follow',affection:clampNumber(Number(mob.affection)||0,0,100)
         });
     }
     return pets;
@@ -680,7 +697,7 @@ function serializeVisitedBiomes() {
 function serializeRecipeGuide() {
     return typeof sanitizeRecipeGuide === 'function' ? sanitizeRecipeGuide(game.recipeGuide) : null;
 }
-function serializeBlockEntities(){return Array.from(game.blockEntities.entries()).map(([key,state])=>state.type==='chest'?[key,{type:'chest',slots:state.slots.map(slot=>slot?{...slot}:null)}]:[key,{type:state.type,input:state.input?{...state.input}:null,fuel:state.fuel?{...state.fuel}:null,output:state.output?{...state.output}:null,burnTime:state.burnTime||0,progress:state.progress||0,lit:!!state.lit,lastSimulationTime:state.lastSimulationTime||Date.now()}]);}
+function serializeBlockEntities(){return Array.from(game.blockEntities.entries()).map(([key,state])=>state.type==='chest'?[key,{type:'chest',slots:state.slots.map(slot=>slot?{...slot}:null),structure:state.structure||'',opened:!!state.opened}]:[key,{type:state.type,input:state.input?{...state.input}:null,fuel:state.fuel?{...state.fuel}:null,output:state.output?{...state.output}:null,burnTime:state.burnTime||0,progress:state.progress||0,lit:!!state.lit,lastSimulationTime:state.lastSimulationTime||Date.now()}]);}
 function serializeBlockStates(){return Array.from(game.blockStates.entries()).map(([key,state])=>[key,{facing:state.facing||0,open:!!state.open,text:String(state.text||'').replace(/[<>]/g,'').slice(0,40),connections:state.connections||0,growth:state.growth||0,hydrated:!!state.hydrated,on:!!state.on,powered:!!state.powered,manualOn:state.manualOn!==false,delay:state.delay||4,pulseTick:state.pulseTick||0,pulseUntil:state.pulseUntil||0,note:state.note||0}]);}
 function serializeItemDrops(){return game.itemDrops.slice(0,MAX_ITEM_DROPS).map(drop=>({id:drop.id,count:drop.count,x:drop.x,y:drop.y,z:drop.z,age:drop.age,spin:drop.spin}));}
 
@@ -689,6 +706,7 @@ function buildSaveData() {
         version: CURRENT_SAVE_VERSION,
         schemaVersion: CURRENT_SAVE_VERSION,
         generatorVersion: game.generatorVersion,
+        worldSeed:game.worldSeed,worldName:game.worldName,worldSlot:game.worldSlot,
         savedAt: Date.now(),
         creativeMode: game.creativeMode,
         worldRules: { mode:game.worldMode, difficulty:game.difficulty },
@@ -766,6 +784,7 @@ function saveGameNow() {
         saveDirty = true; // remain dirty so we retry next change
         game.saveErrored = true;
     }
+    CandyDB.write(SAVE_KEY,serialized).then(()=>{saveDirty=false;game.saveErrored=false;}).catch(err=>{console.warn('Checkpoint save failed:',err);if(!localStorage.getItem(SAVE_KEY)){saveDirty=true;game.saveErrored=true;}});
 }
 
 function scheduleSaveGame() {
@@ -776,3 +795,4 @@ function scheduleSaveGame() {
 }
 
 window.addEventListener('beforeunload', saveGameNow);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveGameNow();});window.addEventListener('pagehide',saveGameNow);

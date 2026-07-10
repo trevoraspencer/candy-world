@@ -145,3 +145,25 @@ test('structure feature streams are independent of request order', () => {
     assert.deepEqual(forward,reverse);
     assert.notDeepEqual(signature(0,0,0),signature(0,0,1));
 });
+
+test('quest progress respects dependencies, uniqueness, and exact completion', () => {
+    const countDef={event:'blockPlaced',target:3};
+    assert.deepEqual(Core.advanceQuestState(countDef,{progress:0},'blockPlaced',{},false),{progress:0,completed:false,unique:[]});
+    const progressed=Core.advanceQuestState(countDef,{progress:1},'blockPlaced',{count:2},true);
+    assert.equal(progressed.progress,3);assert.equal(progressed.completed,true);
+    const uniqueDef={event:'biomeVisited',target:2,unique:'biome'};
+    let state=Core.advanceQuestState(uniqueDef,null,'biomeVisited',{biome:1},true);
+    state=Core.advanceQuestState(uniqueDef,state,'biomeVisited',{biome:1},true);
+    assert.equal(state.progress,1);
+    state=Core.advanceQuestState(uniqueDef,state,'biomeVisited',{biome:3},true);
+    assert.equal(state.completed,true);
+});
+
+test('stack splitting and range transfers preserve exact item counts', () => {
+    assert.deepEqual(Core.splitStack({id:7,count:5}),{cursor:{id:7,count:3},slot:{id:7,count:2}});
+    const slots=[{id:7,count:10},null,{id:7,count:63},null];
+    const result=Core.transferStack(slots,0,[2,3],()=>64);
+    assert.equal(result.moved,10);assert.deepEqual(result.slots,[null,null,{id:7,count:64},{id:7,count:9}]);
+    assert.equal(result.slots.reduce((n,s)=>n+(s?.count||0),0),73);
+    assert.deepEqual(slots,[{id:7,count:10},null,{id:7,count:63},null]);
+});

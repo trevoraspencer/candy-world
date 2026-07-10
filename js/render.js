@@ -7,6 +7,7 @@ let perfFrameCount = 0;
 let fps = 0;
 let fpsTimer = 0;
 let debugTimer = 0;
+let simulationAccumulator=0;
 const ENABLE_PERF_LOGS = false;
 const visibleOpaqueChunks = [];
 const visibleWaterChunks = [];
@@ -19,7 +20,7 @@ const vpMatrix = new Float32Array(16);
 function render(now) {
     requestAnimationFrame(render);
     const frameDt = Math.min((now - game.lastTime) / 1000, 0.05);
-    const dt = game.paused ? 0 : frameDt;
+    const fixed=game.paused?{steps:0,accumulator:simulationAccumulator,alpha:0}:CandyCore.advanceFixedStep(simulationAccumulator,frameDt,{step:1/60,maxSteps:12});simulationAccumulator=fixed.accumulator;const dt=fixed.steps/60;
     game.lastTime = now;
     game.gameTime += dt;
     frameCount++;
@@ -44,8 +45,9 @@ function render(now) {
         performance.clearMarks();
     }
 
-    // Update day/night cycle
-    updateDayNight(dt);
+    for(let tick=0;tick<fixed.steps;tick++){
+        const step=1/60;updateDayNight(step);updatePlayer(step);updateMobs(step);updateEffects(step);updateItemDrops(step);updateOvens(step);updateFarming(step);updateMechanisms(step);
+    }
 
     // Check station UI disruption: close if player moves too far or block is destroyed
     if(game.craftingTableOpen && game.craftingTablePos) {
@@ -68,21 +70,13 @@ function render(now) {
     }
     if(game.chestOpen&&game.chestPos){const cp=game.chestPos,dx=game.player.x-(cp.x+.5),dy=game.player.y-(cp.y+.5),dz=game.player.z-(cp.z+.5);if(dx*dx+dy*dy+dz*dz>36||getBlock(cp.x,cp.y,cp.z)!==CUPCAKE_CHEST)closeChest();}
 
-    // Update game.player
-    updatePlayer(dt);
     const viewMotion = updateFirstPersonPresentation(dt);
 
     // Update game.mobs and effects
     performance.mark('updateMobs_start');
-    updateMobs(dt);
     performance.mark('updateMobs_end');
     performance.measure('updateMobs', 'updateMobs_start', 'updateMobs_end');
-    updateEffects(dt);
     CandyAudio.update(dt);
-    updateItemDrops(dt);
-    updateOvens(dt);
-    updateFarming(dt);
-    updateMechanisms(dt);
 
     // Block targeting
     const camX = game.player.x, camY = game.player.y + 1.62, camZ = game.player.z;
