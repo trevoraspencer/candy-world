@@ -628,14 +628,15 @@ function meshChunk(cx, cz) {
                 if(!tiles) continue;
 
                 const isWaterBlock = block === WATER;
+                const isTranslucentBlock = isWaterBlock || block === GLASS;
 
                 for(let f = 0; f < 6; f++) {
                     const face = MESH_FACES[f];
                     const nlx = lx + face.nx, nly = ly + face.ny, nlz = lz + face.nz;
                     const neighbor = getBlockInChunkOrWorld(chunk, cx, cz, nlx, nly, nlz);
 
-                    if(isWaterBlock) {
-                        if(neighbor === WATER) continue;
+                    if(isTranslucentBlock) {
+                        if(neighbor === block) continue;
                         if(!isTransparent(neighbor)) continue;
                     } else {
                         if(!isTransparent(neighbor)) continue;
@@ -668,7 +669,7 @@ function meshChunk(cx, cz) {
                         meshCornerV[c] = vBase + uvc[1] * tileUVInset;
                     }
 
-                    const verts = isWaterBlock ? waterVerts : opaqueVerts;
+                    const verts = isTranslucentBlock ? waterVerts : opaqueVerts;
                     const idx = (meshCornerAO[0] + meshCornerAO[2] > meshCornerAO[1] + meshCornerAO[3])
                         ? MESH_IDX_FLIPPED : MESH_IDX_NORMAL;
                     const nIdx = face.nIdx;
@@ -676,6 +677,7 @@ function meshChunk(cx, cz) {
                         const i = idx[k];
                         verts.push(meshCornerX[i], meshCornerY[i], meshCornerZ[i],
                                    meshCornerU[i], meshCornerV[i], nIdx, meshCornerAO[i]);
+                        if(isTranslucentBlock) verts.push(isWaterBlock ? 0 : 1);
                     }
                 }
             }
@@ -735,13 +737,14 @@ function meshChunk(cx, cz) {
         game.gl.bindVertexArray(mesh.waterVao);
         game.gl.bindBuffer(game.gl.ARRAY_BUFFER, mesh.waterVbo);
         game.gl.bufferData(game.gl.ARRAY_BUFFER, data, game.gl.STATIC_DRAW);
-        const stride = 28;
+        const stride = 32;
         bindMeshAttrib(wAPos, 3, stride, 0);
         bindMeshAttrib(wAUV, 2, stride, 12);
         bindMeshAttrib(wANorm, 1, stride, 20);
         bindMeshAttrib(wAAO, 1, stride, 24);
+        bindMeshAttrib(wAMaterial, 1, stride, 28);
         game.gl.bindVertexArray(null);
-        mesh.waterVertCount = waterVerts.length / 7;
+        mesh.waterVertCount = waterVerts.length / 8;
     }
 
     game.chunkMeshes.set(key, mesh);

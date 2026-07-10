@@ -3,12 +3,29 @@
 // ====== WEBGL SETUP ======
 game.canvas = document.getElementById('game');
 function resizeCanvas() {
-    game.canvas.width = window.innerWidth;
-    game.canvas.height = window.innerHeight;
+    const { cssWidth, cssHeight, width, height, cappedDpr, renderScale, pixelRatio } = CandyCore.computeRenderSize(
+        window.innerWidth, window.innerHeight, window.devicePixelRatio,
+        game.settings.renderScale, game.settings.maxDevicePixelRatio
+    );
+    if(game.canvas.width !== width) game.canvas.width = width;
+    if(game.canvas.height !== height) game.canvas.height = height;
+    game.canvas.style.width = cssWidth + 'px';
+    game.canvas.style.height = cssHeight + 'px';
     if(game.gl) game.gl.viewport(0, 0, game.canvas.width, game.canvas.height);
-    game.projMatrix = mat4_perspective(Math.PI / 180 * 70, game.canvas.width / game.canvas.height, 0.1, 200);
+    game.projMatrix = mat4_perspective(Math.PI / 180 * game.settings.fov, game.canvas.width / game.canvas.height, 0.1, 200);
+    game.renderMetrics = { cssWidth, cssHeight, width, height, cappedDpr, renderScale, pixelRatio };
+}
+function setRenderScale(scale) {
+    const allowed = [0.5, 0.75, 1];
+    const numeric = Number(scale);
+    game.settings.renderScale = allowed.reduce((best, value) =>
+        Math.abs(value - numeric) < Math.abs(best - numeric) ? value : best, 1);
+    resizeCanvas();
+    if(typeof scheduleSaveGame === 'function') scheduleSaveGame();
+    return game.settings.renderScale;
 }
 window.addEventListener('resize', resizeCanvas);
+document.addEventListener('fullscreenchange', resizeCanvas);
 resizeCanvas();
 
 game.gl = game.canvas.getContext('webgl2', { alpha: false, antialias: false });
@@ -160,22 +177,23 @@ const terrainFS = GLSL_PREAMBLE +
 
 // Water shader (same structure as terrain but with alpha and wave offset)
 const waterVS = GLSL_PREAMBLE +
-    'in vec3 aPos;\nin vec2 aUV;\nin float aNorm;\nin float aAO;\n' +
+    'in vec3 aPos;\nin vec2 aUV;\nin float aNorm;\nin float aAO;\nin float aMaterial;\n' +
     GLSL_UVP_DECL +
     GLSL_CAM_DECL +
-    'out vec2 vUV;\nout float vLight;\n' +
+    'uniform float uTime;\nout vec2 vUV;\nout float vLight;\nout float vMaterial;\n' +
     GLSL_FOG_VARYING_OUT +
     'void main() {\n' +
     '    vec3 pos = aPos;\n' +
-    '    pos.y -= 0.1;\n' +
+    '    if(aMaterial < 0.5) pos.y -= 0.08 + sin(aPos.x * 0.7 + aPos.z * 0.5 + uTime * 1.6) * 0.025;\n' +
     '    gl_Position = uVP * vec4(pos, 1.0);\n' +
-    '    vUV = aUV;\n' +
+    '    vUV = aUV + (aMaterial < 0.5 ? vec2(uTime * 0.003, sin(uTime * 0.7 + aPos.x) * 0.0008) : vec2(0.0));\n' +
     '    vLight = 0.8;\n' +
+    '    vMaterial = aMaterial;\n' +
     fogCalc('pos') +
     '}\n';
 
 const waterFS = GLSL_PREAMBLE +
-    'in vec2 vUV;\nin float vLight;\n' +
+    'in vec2 vUV;\nin float vLight;\nin float vMaterial;\n' +
     GLSL_FOG_VARYING_IN +
     'uniform sampler2D uAtlas;\n' +
     GLSL_DAYLIGHT_FOG_DECL +
@@ -184,7 +202,8 @@ const waterFS = GLSL_PREAMBLE +
     '    vec4 tex = texture(uAtlas, vUV);\n' +
     '    vec3 color = tex.rgb * vLight * uDaylight;\n' +
     GLSL_APPLY_FOG +
-    '    fragColor = vec4(color, 0.6);\n' +
+    '    float alpha = vMaterial < 0.5 ? 0.58 : max(0.18, tex.a * 0.72);\n' +
+    '    fragColor = vec4(color, alpha);\n' +
     '}\n';
 
 // Line shader (minimal: uVP transform only)
@@ -237,7 +256,7 @@ if(!game.terrainProgram || !waterProgram || !game.lineProgram || !game.mobProgra
 
 // Get uniform locations via shared helper
 const tUni = getUniforms(game.terrainProgram, ['uVP', 'uCamPos', 'uAtlas', 'uDaylight', 'uFogColor']);
-const wUni = getUniforms(waterProgram, ['uVP', 'uCamPos', 'uAtlas', 'uDaylight', 'uFogColor']);
+const wUni = getUniforms(waterProgram, ['uVP', 'uCamPos', 'uAtlas', 'uDaylight', 'uFogColor', 'uTime']);
 const lUni = getUniforms(game.lineProgram, ['uVP', 'uColor']);
 const mUni = getUniforms(game.mobProgram, ['uVP', 'uCamPos', 'uDaylight', 'uFogColor']);
 
@@ -250,6 +269,7 @@ const wAPos = game.gl.getAttribLocation(waterProgram, 'aPos');
 const wAUV = game.gl.getAttribLocation(waterProgram, 'aUV');
 const wANorm = game.gl.getAttribLocation(waterProgram, 'aNorm');
 const wAAO = game.gl.getAttribLocation(waterProgram, 'aAO');
+const wAMaterial = game.gl.getAttribLocation(waterProgram, 'aMaterial');
 const lAPos = game.gl.getAttribLocation(game.lineProgram, 'aPos');
 const mAPos = game.gl.getAttribLocation(game.mobProgram, 'aPos');
 const mAColor = game.gl.getAttribLocation(game.mobProgram, 'aColor');

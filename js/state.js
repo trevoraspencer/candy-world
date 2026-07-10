@@ -123,5 +123,23 @@ const game = {
 
     // Persistence state (from persistence.js)
     saveErrored: false,
-    saveDiagnostics: null
+    saveDiagnostics: null,
+
+    // User-facing quality/accessibility settings. These defaults are deliberately
+    // conservative and are migrated into world metadata by persistence.js.
+    settings: {
+        renderScale: 1,
+        maxDevicePixelRatio: 2,
+        fov: 70,
+        viewDistance: 4,
+        hudScale: 1,
+        reducedMotion: false,
+        viewBob: 1,
+        cameraShake: 1,
+        particleIntensity: 1,
+        flashingIntensity: 1,
+        masterVolume: 0.8,
+        effectsVolume: 0.8,
+        ambienceVolume: 0.6
+    }
 };

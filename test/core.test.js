@@ -1,0 +1,88 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Core = require('../js/core.js');
+
+test('seeded streams are repeatable and independently derived', () => {
+    const a = Core.createRng('candy-seed', 'terrain', 4, -2);
+    const b = Core.createRng('candy-seed', 'terrain', 4, -2);
+    const c = Core.createRng('candy-seed', 'structures', 4, -2);
+    const sequenceA = Array.from({ length: 8 }, () => a());
+    assert.deepEqual(sequenceA, Array.from({ length: 8 }, () => b()));
+    assert.notDeepEqual(sequenceA, Array.from({ length: 8 }, () => c()));
+    assert.ok(sequenceA.every(value => value >= 0 && value < 1));
+});
+
+test('inventory transaction is atomic on missing input or output overflow', () => {
+    const slots = [{ id: 1, count: 2 }, { id: 2, count: 64 }];
+    const missing = Core.transactInventory(slots, { remove: [{ id: 1, count: 3 }] });
+    assert.equal(missing.ok, false);
+    assert.deepEqual(missing.slots, slots);
+
+    const full = Core.transactInventory(slots, {
+        remove: [{ id: 1, count: 1 }],
+        add: [{ id: 3, count: 2 }]
+    }, () => 1);
+    assert.equal(full.ok, false);
+    assert.deepEqual(full.slots, slots);
+});
+
+test('inventory transaction consumes and stacks in one commit', () => {
+    const result = Core.transactInventory(
+        [{ id: 1, count: 3 }, { id: 4, count: 60 }, null],
+        { remove: [{ id: 1, count: 2 }], add: [{ id: 4, count: 8 }] },
+        () => 64
+    );
+    assert.equal(result.ok, true);
+    assert.deepEqual(result.slots, [{ id: 1, count: 1 }, { id: 4, count: 64 }, { id: 4, count: 4 }]);
+});
+
+test('shaped matching trims empty borders and mirrors only when declared', () => {
+    const recipe = { pattern: [[1, 1, 1], [null, 2, null], [null, 2, null]] };
+    assert.equal(Core.matchShapedRecipe([[null, 1, 1, 1], [null, null, 2], [null, null, 2]], recipe).matched, true);
+    const axe = { pattern: [[1, 1], [1, 2], [null, 2]], allowMirror: true };
+    const mirrored = [[1, 1], [2, 1], [2, null]];
+    assert.deepEqual(Core.matchShapedRecipe(mirrored, axe), { matched: true, mirrored: true });
+    assert.equal(Core.matchShapedRecipe(mirrored, { ...axe, allowMirror: false }).matched, false);
+});
+
+test('save migrations chain without mutating input and are idempotent', () => {
+    const legacy = { version: 1, inventory: [{ id: 1, count: 4 }] };
+    const migrations = {
+        1: save => ({ ...save, worldSeed: 'legacy' }),
+        2: save => ({ ...save, settings: { renderScale: 1 } })
+    };
+    const migrated = Core.migrateDocument(legacy, 3, migrations);
+    assert.equal(migrated.schemaVersion, 3);
+    assert.equal(migrated.worldSeed, 'legacy');
+    assert.deepEqual(legacy, { version: 1, inventory: [{ id: 1, count: 4 }] });
+    assert.deepEqual(Core.migrateDocument(migrated, 3, migrations), migrated);
+    assert.equal(Core.migrateDocument({ version: 9 }, 3, migrations), null);
+});
+
+test('fixed-step accumulator is frame-rate independent and caps hitches', () => {
+    const simulate = frames => {
+        let accumulator = 0, ticks = 0;
+        for(const elapsed of frames) {
+            const advanced = Core.advanceFixedStep(accumulator, elapsed, { step: 1 / 60, maxSteps: 12 });
+            accumulator = advanced.accumulator;
+            ticks += advanced.steps;
+        }
+        return ticks;
+    };
+    assert.equal(simulate(Array(30).fill(1 / 30)), 60);
+    assert.equal(simulate(Array(60).fill(1 / 60)), 60);
+    assert.equal(simulate(Array(144).fill(1 / 144)), 60);
+    assert.equal(Core.advanceFixedStep(0, 1, { step: 1 / 60, maxSteps: 8 }).steps, 8);
+});
+
+test('render sizing preserves CSS size and supports capped quality scales', () => {
+    assert.deepEqual(Core.computeRenderSize(1280, 720, 2, 1, 2), {
+        cssWidth: 1280, cssHeight: 720, width: 2560, height: 1440,
+        cappedDpr: 2, renderScale: 1, pixelRatio: 2
+    });
+    assert.equal(Core.computeRenderSize(1280, 720, 2, 0.75, 2).width, 1920);
+    assert.equal(Core.computeRenderSize(1280, 720, 2, 0.5, 2).height, 720);
+    assert.equal(Core.computeRenderSize(800, 600, 4, 1, 2).width, 1600);
+});

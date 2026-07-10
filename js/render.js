@@ -146,6 +146,11 @@ function render(now) {
         if(mesh.vao && mesh.vertCount > 0) visibleOpaqueChunks.push(mesh);
         if(mesh.waterVao && mesh.waterVertCount > 0) visibleWaterChunks.push(mesh);
     }
+    visibleWaterChunks.sort((a, b) => {
+        const adx = a.centerX - camX, adz = a.centerZ - camZ;
+        const bdx = b.centerX - camX, bdz = b.centerZ - camZ;
+        return (bdx * bdx + bdz * bdz) - (adx * adx + adz * adz);
+    });
 
     // Render opaque terrain
     game.gl.useProgram(game.terrainProgram);
@@ -171,7 +176,9 @@ function render(now) {
     game.gl.uniformMatrix4fv(wUni.uVP, false, vpMatrix);
     game.gl.uniform3f(wUni.uCamPos, camX, camY, camZ);
     game.gl.uniform1f(wUni.uDaylight, game.daylight);
-    game.gl.uniform3f(wUni.uFogColor, game.skyR, game.skyG, game.skyB);
+    game.gl.uniform1f(wUni.uTime, game.gameTime);
+    const cameraInWater = getBlock(Math.floor(camX), Math.floor(camY), Math.floor(camZ)) === WATER;
+    game.gl.uniform3f(wUni.uFogColor, cameraInWater ? 0.72 : game.skyR, cameraInWater ? 0.25 : game.skyG, cameraInWater ? 0.52 : game.skyB);
     game.gl.activeTexture(game.gl.TEXTURE0);
     game.gl.bindTexture(game.gl.TEXTURE_2D, game.atlasTexture);
     game.gl.uniform1i(wUni.uAtlas, 0);
