@@ -193,6 +193,40 @@
         return [4,5,6,5,8,10][Math.floor((itemId-base)/4)]||1;
     }
 
+    function advanceOven(oven,elapsed,recipe,fuelValues,maxStack) {
+        const next=JSON.parse(JSON.stringify(oven||{}));
+        next.input=next.input||null;next.fuel=next.fuel||null;next.output=next.output||null;
+        next.burnTime=Math.max(0,Number(next.burnTime)||0);next.progress=Math.max(0,Number(next.progress)||0);
+        let remaining=Math.max(0,Math.min(300,Number(elapsed)||0)),completed=0;
+        const outputLimit=Math.max(1,maxStack||64);
+        function valid(){return recipe&&next.input&&next.input.id===recipe.inputId&&next.input.count>=recipe.inputCount&&(!next.output||(next.output.id===recipe.outputId&&next.output.count+recipe.outputCount<=outputLimit));}
+        while(remaining>1e-6&&completed<64&&valid()) {
+            if(next.burnTime<=1e-6){const fuelValue=next.fuel&&fuelValues[next.fuel.id];if(!fuelValue)break;next.fuel.count--;if(next.fuel.count<=0)next.fuel=null;next.burnTime=fuelValue;}
+            const needed=Math.max(0.001,recipe.smeltTime-next.progress),step=Math.min(remaining,next.burnTime,needed);
+            next.burnTime-=step;next.progress+=step;remaining-=step;
+            if(next.progress+1e-6>=recipe.smeltTime){next.input.count-=recipe.inputCount;if(next.input.count<=0)next.input=null;if(next.output)next.output.count+=recipe.outputCount;else next.output={id:recipe.outputId,count:recipe.outputCount};next.progress=0;completed++;}
+        }
+        next.lit=next.burnTime>0&&valid();
+        return {state:next,completed,consumedSeconds:(Math.max(0,Math.min(300,Number(elapsed)||0))-remaining)};
+    }
+
+    function propagateBounded(sources, getNeighbors, budget) {
+        const limit = Math.max(0, Math.floor(Number(budget) || 0));
+        const queue = Array.isArray(sources) ? sources.slice() : [];
+        const visited = new Set();
+        const order = [];
+        while(queue.length && order.length < limit) {
+            const node = queue.shift();
+            const key = typeof node === 'string' ? node : JSON.stringify(node);
+            if(visited.has(key)) continue;
+            visited.add(key);
+            order.push(node);
+            const neighbors = typeof getNeighbors === 'function' ? getNeighbors(node) : [];
+            if(Array.isArray(neighbors)) queue.push(...neighbors);
+        }
+        return { order, visited, truncated: queue.length > 0 };
+    }
+
     return {
         hashString,
         mixSeed,
@@ -206,6 +240,8 @@
         advanceFixedStep,
         computeRenderSize,
         selectScheduledWeather,
-        getSwordDamage
+        getSwordDamage,
+        advanceOven,
+        propagateBounded
     };
 });

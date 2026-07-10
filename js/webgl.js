@@ -665,6 +665,29 @@ function generateAtlas() {
         drawWafer(45+variant, variant, false);
         drawWafer(48+variant, variant, true);
     }
+    // Utility blocks — original candy-pixel silhouettes.
+    drawWafer(60,2,false); { const [x,y]=tileXY(60);ctx.fillStyle='#7A2948';ctx.fillRect(x+2,y+4,12,9);ctx.fillStyle='#FFD85C';ctx.fillRect(x+7,y+7,2,3); }
+    drawGrahamCrumb(61,2); { const [x,y]=tileXY(61);ctx.fillStyle='#FFF0F5';ctx.fillRect(x,y,16,4);ctx.fillStyle='#7A2948';ctx.fillRect(x+1,y+4,14,1); }
+    drawWafer(62,1,true); { const [x,y]=tileXY(62);ctx.fillStyle='#4A291F';ctx.fillRect(x+2,y+2,12,12);ctx.fillStyle='#FFD85C';ctx.fillRect(x+11,y+7,2,2); }
+    fillTile(63,'#FFF8F0'); { const [x,y]=tileXY(63);for(let p=-12;p<20;p+=7){ctx.fillStyle='#F13B55';ctx.fillRect(x+p,y,3,16);} }
+    fillTile(64,'rgba(0,0,0,0)'); { const [x,y]=tileXY(64);ctx.fillStyle='#9B5C34';ctx.fillRect(x+3,y,2,16);ctx.fillRect(x+11,y,2,16);for(let p=2;p<16;p+=4)ctx.fillRect(x+3,y+p,10,2); }
+    drawGrahamCrumb(65,3); { const [x,y]=tileXY(65);ctx.fillStyle='#4A291F';ctx.fillRect(x+2,y+4,12,1);ctx.fillRect(x+4,y+8,8,1); }
+    drawWafer(66,2,true);
+    fillTile(67,'#FFF5FA'); { const [x,y]=tileXY(67);ctx.fillStyle='#FF8DB6';ctx.fillRect(x,y+10,16,6);ctx.fillStyle='#D6C2CF';ctx.fillRect(x,y+9,16,1); }
+    fillTile(68,'#FFD85C'); { const [x,y]=tileXY(68);ctx.fillStyle='#FFF4A8';ctx.fillRect(x+3,y+3,10,10);ctx.fillStyle='#FF7A32';ctx.fillRect(x+6,y,4,3);ctx.fillRect(x+6,y+13,4,3); }
+    drawGrahamCrumb(69,3);{const[x,y]=tileXY(69);ctx.fillStyle='#FFF0F5';for(let p=1;p<16;p+=4)ctx.fillRect(x+p,y,2,16);}
+    drawGrahamCrumb(70,3);{const[x,y]=tileXY(70);ctx.fillStyle='#9EDBFF';for(let p=1;p<16;p+=4)ctx.fillRect(x+p,y,2,16);}
+    fillTile(71,'rgba(0,0,0,0)');{const[x,y]=tileXY(71);ctx.fillStyle='#E3B45F';ctx.fillRect(x+7,y+3,2,13);for(let p=4;p<13;p+=3){ctx.fillRect(x+4,y+p,3,2);ctx.fillRect(x+9,y+p+1,3,2);}}
+    fillTile(72,'rgba(0,0,0,0)');{const[x,y]=tileXY(72);ctx.fillStyle='#F7F0C0';ctx.fillRect(x+4,y,3,16);ctx.fillRect(x+10,y,3,16);ctx.fillStyle='#E13B70';ctx.fillRect(x+4,y+5,3,2);ctx.fillRect(x+10,y+10,3,2);}
+    fillTile(73,'rgba(0,0,0,0)');{const[x,y]=tileXY(73);ctx.fillStyle='#79B844';ctx.fillRect(x+2,y+5,12,9);ctx.fillStyle='#E13B70';ctx.fillRect(x+4,y+7,3,3);ctx.fillRect(x+10,y+10,3,3);}
+    for(let stage=0;stage<4;stage++){const idx=74+stage,[x,y]=tileXY(idx),height=4+stage*4;fillTile(idx,'rgba(0,0,0,0)');ctx.fillStyle='#E3B45F';ctx.fillRect(x+7,y+16-height,2,height);if(stage>1){ctx.fillRect(x+4,y+7,3,2);ctx.fillRect(x+9,y+10,3,2);}}
+    for(let stage=0;stage<4;stage++){const idx=78+stage,[x,y]=tileXY(idx),size=4+stage*3;fillTile(idx,'rgba(0,0,0,0)');ctx.fillStyle='#79B844';ctx.fillRect(x+8-size/2,y+15-size,size,size);if(stage===3){ctx.fillStyle='#E13B70';ctx.fillRect(x+4,y+8,3,3);ctx.fillRect(x+10,y+11,3,3);}}
+    for(let stage=0;stage<4;stage++){const idx=82+stage,[x,y]=tileXY(idx),height=4+stage*4;fillTile(idx,'rgba(0,0,0,0)');ctx.fillStyle='#F7F0C0';ctx.fillRect(x+5,y+16-height,2,height);ctx.fillRect(x+10,y+16-height,2,height);}
+    fillTile(86,'rgba(0,0,0,0)');{const[x,y]=tileXY(86);ctx.fillStyle='#E13B70';ctx.fillRect(x,y+7,16,3);ctx.fillRect(x+7,y,3,16);ctx.fillStyle='#FF9ABB';ctx.fillRect(x+7,y+7,3,3);}
+    fillTile(87,'#F7F0C0');{const[x,y]=tileXY(87);ctx.fillStyle='#8A5337';ctx.fillRect(x+6,y+3,4,10);ctx.fillStyle='#E13B70';ctx.fillRect(x+5,y+2,6,4);}
+    fillTile(88,'#FFF0F5');{const[x,y]=tileXY(88);ctx.fillStyle='#C57B9B';ctx.fillRect(x+1,y+11,14,3);}
+    fillTile(89,'#9C7AF4');{const[x,y]=tileXY(89);ctx.fillStyle='#FFF0F5';ctx.fillRect(x+2,y+7,12,2);ctx.fillStyle='#FFD85C';ctx.fillRect(x+5,y+5,2,6);ctx.fillRect(x+10,y+5,2,6);}
+    fillTile(90,'#57B8D9');{const[x,y]=tileXY(90);ctx.fillStyle='#3D1525';ctx.fillRect(x+6,y+3,4,8);ctx.fillRect(x+4,y+9,4,4);ctx.fillStyle='#FFF0F5';ctx.fillRect(x+9,y+2,2,2);}
 
     game.atlasCanvas = c2d;
 

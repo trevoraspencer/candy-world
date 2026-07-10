@@ -195,7 +195,7 @@ function isSurvivalMeterActive() {
 
 function isGameplayInputBlocked() {
     return game.paused || game.inventoryOpen || game.tradeTarget || game.petPanelOpen || game.questPanelOpen ||
-        game.craftingTableOpen || game.furnaceOpen || game.controlsOverlayOpen;
+        game.craftingTableOpen || game.furnaceOpen || game.chestOpen || game.controlsOverlayOpen;
 }
 
 function consumePlayerHunger(amount) {

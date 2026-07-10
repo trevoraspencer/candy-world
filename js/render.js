@@ -66,6 +66,7 @@ function render(now) {
             closeFurnaceUI();
         }
     }
+    if(game.chestOpen&&game.chestPos){const cp=game.chestPos,dx=game.player.x-(cp.x+.5),dy=game.player.y-(cp.y+.5),dz=game.player.z-(cp.z+.5);if(dx*dx+dy*dy+dz*dz>36||getBlock(cp.x,cp.y,cp.z)!==CUPCAKE_CHEST)closeChest();}
 
     // Update game.player
     updatePlayer(dt);
@@ -79,6 +80,9 @@ function render(now) {
     updateEffects(dt);
     CandyAudio.update(dt);
     updateItemDrops(dt);
+    updateOvens(dt);
+    updateFarming(dt);
+    updateMechanisms(dt);
 
     // Block targeting
     const camX = game.player.x, camY = game.player.y + 1.62, camZ = game.player.z;
@@ -115,6 +119,9 @@ function render(now) {
                 // fail and no block could ever be broken.
                 const brokenBlockId = game.targetBlock.block;
                 const heldTool=game.inventory[game.selectedSlot]?.id;
+                if(brokenBlockId===FURNACE)breakBlockEntity(game.targetBlock.x,game.targetBlock.y,game.targetBlock.z);
+                breakUtilityBlock(game.targetBlock.x,game.targetBlock.y,game.targetBlock.z,brokenBlockId);
+                if(isCropBlock(brokenBlockId))harvestCrop(game.targetBlock.x,game.targetBlock.y,game.targetBlock.z,brokenBlockId,true);
                 setBlock(game.targetBlock.x, game.targetBlock.y, game.targetBlock.z, AIR);
                 if(!game.creativeMode) for(const drop of getBlockDrops(brokenBlockId,heldTool,game.targetBlock.x*31+game.targetBlock.y*17+game.targetBlock.z)) spawnItemDrop(drop.id,drop.count,game.targetBlock.x+.5,game.targetBlock.y+.7,game.targetBlock.z+.5,{x:game.targetBlock.nx*.7,y:1.5,z:game.targetBlock.nz*.7});
                 CandyEvents.emit('blockBroken', { blockId:brokenBlockId, position:game.targetBlock });

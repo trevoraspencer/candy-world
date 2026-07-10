@@ -659,6 +659,11 @@ function getFaceTileIndex(block, face, chunk, cx, cz, lx, ly, lz) {
     const tiles = BLOCK_TILES[block];
     let tileIdx = tiles[face.tileType];
 
+    if(isCropBlock(block)) {
+        const stage=Math.min(3,Math.floor((getBlockState(cx*CHUNK_W+lx,ly,cz*CHUNK_D+lz,false)?.growth||0)/2));
+        return block===COOKIE_CROP?74+stage:block===GUMMY_BUSH?78+stage:82+stage;
+    }
+
     const wx = cx * CHUNK_W + lx, wz = cz * CHUNK_D + lz;
     const variant = Math.floor(hash2D(wx * 17 + ly * 31 + block * 101, wz * 29 + face.tileType * 43) * 4);
     if(block === STONE) tileIdx = [0,40,41,42][variant];
@@ -765,6 +770,7 @@ function meshChunk(cx, cz) {
             for(let lx = 0; lx < 16; lx++) {
                 const block = chunk[blockIndex(lx, ly, lz)];
                 if(block === AIR) continue;
+                if(block===WAFER_DOOR&&(()=>{const s=getBlockState(ox+lx,ly,oz+lz,false);return s?.open||s?.powered;})())continue;
 
                 const tiles = BLOCK_TILES[block];
                 if(!tiles) continue;

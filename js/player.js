@@ -146,13 +146,14 @@ function aabbOverlapsSolid(aabb) {
     for(let y = y0; y <= y1; y++)
         for(let z = z0; z <= z1; z++)
             for(let x = x0; x <= x1; x++) {
-                if(isSolid(getBlock(x, y, z))) return true;
+                const block=getBlock(x,y,z),boxes=getBlockCollisionBoxes(block,x,y,z);
+                if(boxesOverlapAabb(aabb,x,y,z,boxes))return true;
             }
     return false;
 }
 
 function updatePlayer(dt) {
-    if(game.inventoryOpen || game.tradeTarget || game.petPanelOpen || game.questPanelOpen || game.craftingTableOpen || game.furnaceOpen || game.controlsOverlayOpen) return;
+    if(game.inventoryOpen || game.tradeTarget || game.petPanelOpen || game.questPanelOpen || game.craftingTableOpen || game.furnaceOpen || game.chestOpen || game.controlsOverlayOpen) return;
 
     // Movement direction from game.keys. sin/cos already give a unit vector,
     // so the vec3_normalize / array wrappers were redundant — inline as
@@ -196,6 +197,8 @@ function updatePlayer(dt) {
             game.player.onGround = false;
             if(typeof addSurvivalExertion === 'function') addSurvivalExertion(SURVIVAL_JUMP_HUNGER_COST);
         }
+        const bodyBlock=getBlock(Math.floor(game.player.x),Math.floor(game.player.y+.8),Math.floor(game.player.z));
+        if(bodyBlock===WAFER_LADDER){game.player.vy=Math.max(game.player.vy,(game.keys.KeyW||game.keys.Space)?3:-2);game.player.onGround=false;}
     }
 
     // Move X with auto-step
@@ -398,7 +401,7 @@ function updateCursorStackUI() {
     if(!cursor) return;
 
     cursor.innerHTML = '';
-    if(!game.inventoryOpen || !game.cursorStack) {
+    if((!game.inventoryOpen && !game.craftingTableOpen && !game.furnaceOpen && !game.chestOpen) || !game.cursorStack) {
         cursor.style.display = 'none';
         return;
     }
@@ -627,7 +630,7 @@ function populateCreativeInventory() {
     // Count all creative items to determine game.inventory size
     let creativeItems = [];
     // Add all blocks (IDs 1-32, excluding AIR=0 and WATER=5)
-    for (let id = 1; id <= 32; id++) {
+    for (let id = 1; id <= LAST_BLOCK; id++) {
         if (id === 5) continue; // Skip WATER (AIR=0 is already outside the loop range)
         if (!BLOCK_TILES[id]) continue; // Skip blocks without tiles
         creativeItems.push({ id: id, count: 64 });
@@ -672,7 +675,7 @@ function updateModeIndicator() {
 const creativeToggleBtn = document.getElementById('creative-toggle');
 if(creativeToggleBtn) {
     creativeToggleBtn.addEventListener('click', function() {
-        toggleCreativeMode();
+        showQuestNotification('World rules are chosen when the world is created.');
     });
 }
 
@@ -693,6 +696,7 @@ function toggleInventory() {
         updateInventoryUI();
         updateCraftingUI();
     } else {
+        returnCraftGrid('crafting');
         if(game.cursorStack) {
             addItem(game.cursorStack.id, game.cursorStack.count);
             game.cursorStack = null;
@@ -710,6 +714,7 @@ function toggleInventory() {
 function openCraftingTableUI(bx, by, bz) {
     // Close any other open UIs first
     if(game.inventoryOpen) {
+        returnCraftGrid('crafting');
         game.inventoryOpen = false;
         document.getElementById('inventory-overlay').style.display = 'none';
         if(game.cursorStack) { addItem(game.cursorStack.id, game.cursorStack.count); game.cursorStack = null; }
@@ -729,6 +734,7 @@ function openCraftingTableUI(bx, by, bz) {
 }
 
 function closeCraftingTableUI() {
+    returnCraftGrid('table');
     game.craftingTableOpen = false;
     game.craftingTablePos = null;
     document.getElementById('crafting-table-overlay').style.display = 'none';
@@ -740,6 +746,7 @@ function closeCraftingTableUI() {
 function openFurnaceUI(bx, by, bz) {
     // Close any other open UIs first
     if(game.inventoryOpen) {
+        returnCraftGrid('crafting');
         game.inventoryOpen = false;
         document.getElementById('inventory-overlay').style.display = 'none';
         if(game.cursorStack) { addItem(game.cursorStack.id, game.cursorStack.count); game.cursorStack = null; }
@@ -755,13 +762,17 @@ function openFurnaceUI(bx, by, bz) {
     if(typeof exitGamePointerLock === 'function') exitGamePointerLock();
     else if(document.exitPointerLock) document.exitPointerLock();
     document.getElementById('furnace-overlay').style.display = 'flex';
+    const ovenState=getOvenState(game.furnacePos,true);
+    applyOvenOfflineProgress(game.furnacePos,ovenState);
     if(typeof updateFurnaceUI === 'function') updateFurnaceUI();
 }
 
 function closeFurnaceUI() {
+    if(game.cursorStack){if(!addItem(game.cursorStack.id,game.cursorStack.count))spawnItemDrop(game.cursorStack.id,game.cursorStack.count,game.player.x,game.player.y+1,game.player.z);game.cursorStack=null;}
     game.furnaceOpen = false;
     game.furnacePos = null;
     document.getElementById('furnace-overlay').style.display = 'none';
+    updateCursorStackUI();
     if(typeof requestGamePointerLock === 'function') requestGamePointerLock();
     else if(game.canvas.requestPointerLock) game.canvas.requestPointerLock();
 }

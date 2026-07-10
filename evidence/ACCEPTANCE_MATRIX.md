@@ -23,5 +23,11 @@ and browser evidence.
 | 15 | Partial | Physical drops with gravity, delay, merge, magnet, pickup, cap and full-inventory safety | Persistence and browser pickup evidence |
 | 16 | Partial | Generator-v2 seamless cave noise, depth ores/dark regions, guaranteed entrance | Multi-seed cave/geode/mine/deep-dark evidence |
 | 17 | Partial | Target arbitration, tier damage, cooldowns, knockback, i-frames, loot, death/respawn rules | Combat browser suite, wall/30-144 Hz/death persistence tests |
-| 18 | Open | Existing time cycle only | Spawn manager, dusk, bed sleep, schedules, light-based danger |
-| 19–30 | Open | Safety helpers exist for shaped recipes/fixed-step/migrations | Full implementation and criterion-specific evidence |
+| 18 | Partial | Dusk warning, bounded darkness-aware hostile spawn manager, bed sleep/respawn, persisted time | Full-cycle browser capture, mob schedules/despawn and light-threshold tests |
+| 19 | Partial | Real 2×2/3×3 shaped grids, mirrored recipes, atomic autofill/output; unit and browser interaction passed | Keyboard/overflow/malformed-grid suite and complete recipe progression audit |
+| 20 | Partial | Persistent timed Candy Oven with fuel, output blocking, five-minute offline cap; automated reload/overflow tests | Direct browser smelt/reload/light-source capture |
+| 21 | Partial | Nine utility blocks craft/place and persist; transactional chest, doors, fence states, signs, bed, lamp, partial collision | Browser suite; non-cube mesh/orientation and mob navigation hardening |
+| 22 | Partial | Hydrated fixed-tick crops, renewable harvest/replant drops, breeding cooldown/babies; timing catch-up repaired | Deterministic range/resource/population tests and browser farm/breeding evidence |
+| 23 | Partial | Four seeded structure families, rotation, spawn spacing, contained persistent chest loot; order-independent stream test; migrated-world runtime smoke | In-world discovery/open/reload evidence, biome predicates, clues, collision/suffocation audit |
+| 24 | Partial | Wire, switch, plate, delay candy, lamp, powered door and note block; 512-work tick budget and cycle guard test | Direct circuit/delay/reload/chunk-border browser evidence |
+| 25–30 | Open | Deterministic RNG, migration, render sizing and fixed-step safety helpers are tested | Full implementation and criterion-specific evidence |

@@ -36,6 +36,9 @@ function handlePlaceAction() {
     // placed Crafting Table or Furnace, open its UI instead of placing.
     if (game.targetBlock) {
         const tb = game.targetBlock;
+        if(interactMechanism(tb)){game.actionHelper.actionSeen=true;return true;}
+        if(tryFarmingAction(tb,item)){game.actionHelper.actionSeen=true;return true;}
+        if(interactUtilityBlock(tb)){game.actionHelper.actionSeen=true;return true;}
         if (tb.block === CRAFTING_TABLE) {
             game.actionHelper.actionSeen = true;
             openCraftingTableUI(tb.x, tb.y, tb.z);
@@ -63,6 +66,7 @@ function handlePlaceAction() {
                 updateHotbar();
                 return true;
             }
+            if(isAnimalMob(mobTarget.mob.type)&&startAnimalBreeding(mobTarget.mob)){if(!game.creativeMode)removeFromSlot(game.selectedSlot);updateHotbar();return true;}
             // Warden, villager, or already-tamed → no action, no consume
             return false;
         }
@@ -89,6 +93,7 @@ function handlePlaceAction() {
         if(!overlaps) {
             game.actionHelper.actionSeen = true;
             setBlock(px2, py2, pz2, item.id);
+            initializePlacedBlockState(px2,py2,pz2,item.id);
             playViewAction('place', 0.3);
             spawnPlacementFeedback(px2, py2, pz2, item.id);
             CandyEvents.emit('blockPlaced', { blockId:item.id, position:{x:px2+.5,y:py2+.5,z:pz2+.5} });
@@ -122,7 +127,7 @@ function handleSecondaryAction() {
 
 document.addEventListener('keydown', (e) => {
     game.keys[e.code] = true;
-    const gameInputBlocked = game.paused || game.inventoryOpen || game.tradeTarget || game.petPanelOpen || game.questPanelOpen || game.craftingTableOpen || game.furnaceOpen || game.controlsOverlayOpen;
+    const gameInputBlocked = game.paused || game.inventoryOpen || game.tradeTarget || game.petPanelOpen || game.questPanelOpen || game.craftingTableOpen || game.furnaceOpen || game.chestOpen || game.controlsOverlayOpen;
 
     if(e.code === 'F3' && !e.repeat) {
         e.preventDefault();
@@ -163,6 +168,7 @@ document.addEventListener('keydown', (e) => {
     if(e.code === 'KeyE') {
         e.preventDefault();
         game.miningKeyHeld = false;
+        if(game.chestOpen){closeChest();return;}
         if(game.controlsOverlayOpen) return; // don't open inventory under the controls overlay
         if(game.craftingTableOpen) { closeCraftingTableUI(); return; }
         if(game.furnaceOpen) { closeFurnaceUI(); return; }
@@ -218,7 +224,7 @@ game.canvas.addEventListener('mousedown', (e) => {
 });
 
 document.addEventListener('mousedown', (e) => {
-    if(!game.pointerLocked || game.inventoryOpen || game.tradeTarget || game.petPanelOpen || game.questPanelOpen || game.craftingTableOpen || game.furnaceOpen || game.controlsOverlayOpen) return;
+    if(!game.pointerLocked || game.inventoryOpen || game.tradeTarget || game.petPanelOpen || game.questPanelOpen || game.craftingTableOpen || game.furnaceOpen || game.chestOpen || game.controlsOverlayOpen) return;
 
     if(isSecondaryActionEvent(e)) {
         e.preventDefault();
@@ -265,7 +271,7 @@ document.addEventListener('wheel', (e) => {
 
 // Mouse look
 document.addEventListener('mousemove', (e) => {
-    if(game.inventoryOpen || game.craftingTableOpen || game.furnaceOpen || game.controlsOverlayOpen) {
+    if(game.inventoryOpen || game.craftingTableOpen || game.furnaceOpen || game.chestOpen || game.controlsOverlayOpen) {
         updateCursorStackPosition(e.clientX, e.clientY);
         return;
     }

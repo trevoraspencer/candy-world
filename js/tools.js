@@ -49,7 +49,8 @@ function getBlockDrops(blockId, toolId, seed) {
     const tier=getToolTier(toolId);
     const requirements={ [IRON_ORE]:1,[GOLD_ORE]:2,[LAPIS_ORE]:1,[REDSTONE_ORE]:2,[DIAMOND_ORE]:2,[NETHERITE_ORE]:3 };
     if(Object.prototype.hasOwnProperty.call(requirements,blockId)&&(!PICKAXES.has(toolId)||tier<requirements[blockId])) return [];
-    if(blockId===GRASS) return [{id:DIRT,count:1}];
+    if(blockId===GRASS){const drops=[{id:DIRT,count:1}],roll=hash2D(seed||0,311);if(roll>.62)drops.push({id:roll>.88?ITEM_GUMMY_SEEDS:ITEM_COOKIE_SEEDS,count:1});return drops;}
+    if(isCropBlock(blockId))return[];
     if(blockId===LEAVES) return hash2D(seed||0,blockId*17)>.62?[{id:ITEM_SUGAR,count:1}]:[];
     if(blockId===CANDY_CANE) return [{id:ITEM_SUGAR,count:2}];
     if(blockId===WATER||blockId===AIR||blockId===BEDROCK) return [];

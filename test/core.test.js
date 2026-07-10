@@ -105,3 +105,43 @@ test('combat damage distinguishes sword tiers and rejects non-swords', () => {
     assert.equal(Core.getSwordDamage(133,113),10);
     assert.equal(Core.getSwordDamage(126,113),1);
 });
+
+test('oven consumes fuel over time and survives reload-shaped state', () => {
+    const recipe={inputId:9,inputCount:1,outputId:150,outputCount:1,smeltTime:5};
+    const result=Core.advanceOven({input:{id:9,count:2},fuel:{id:6,count:1},output:null,burnTime:0,progress:2},8,recipe,{6:10},64);
+    assert.equal(result.completed,2);
+    assert.deepEqual(result.state.input,null);
+    assert.deepEqual(result.state.output,{id:150,count:2});
+    assert.equal(result.state.fuel,null);
+});
+
+test('oven pauses safely for invalid input, missing fuel, and output overflow', () => {
+    const recipe={inputId:9,inputCount:1,outputId:150,outputCount:1,smeltTime:5};
+    const blocked={input:{id:9,count:1},fuel:{id:6,count:1},output:{id:150,count:64},burnTime:4,progress:3};
+    const blockedResult=Core.advanceOven(blocked,20,recipe,{6:10},64).state;
+    assert.equal(blockedResult.progress,3);
+    assert.equal(blockedResult.burnTime,4);
+    assert.equal(blockedResult.output.count,64);
+    assert.equal(blockedResult.lit,false);
+    const noFuel={input:{id:9,count:1},fuel:null,output:null,burnTime:0,progress:0};
+    assert.equal(Core.advanceOven(noFuel,20,recipe,{6:10},64).completed,0);
+    assert.equal(Core.advanceOven(noFuel,9999,recipe,{6:10},64).consumedSeconds,0);
+});
+
+test('bounded propagation protects against cycles and enforces its work budget', () => {
+    const graph = { a: ['b'], b: ['c'], c: ['a', 'd'], d: [] };
+    const complete = Core.propagateBounded(['a'], node => graph[node], 8);
+    assert.deepEqual(complete.order, ['a', 'b', 'c', 'd']);
+    assert.equal(complete.truncated, false);
+    const limited = Core.propagateBounded(['a'], node => graph[node], 2);
+    assert.deepEqual(limited.order, ['a', 'b']);
+    assert.equal(limited.truncated, true);
+});
+
+test('structure feature streams are independent of request order', () => {
+    const signature = (sx,sz,family) => Array.from({length:5},CandyCore.createRng('world-42','structure',2,sx,sz,family));
+    const forward = [[0,0,0],[1,2,1],[3,1,2]].map(args=>signature(...args));
+    const reverse = [[3,1,2],[1,2,1],[0,0,0]].map(args=>signature(...args)).reverse();
+    assert.deepEqual(forward,reverse);
+    assert.notDeepEqual(signature(0,0,0),signature(0,0,1));
+});

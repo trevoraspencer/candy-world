@@ -110,10 +110,15 @@
     </div>
     <div id="crafting-panel">
       <h3>Crafting</h3>
+      <div class="craft-grid-area" aria-label="2 by 2 player crafting grid">
+        <div id="player-craft-grid" class="craft-grid grid-2"></div>
+        <span class="craft-arrow" aria-hidden="true">→</span>
+        <button id="player-craft-output" class="craft-output" type="button" aria-label="Take crafted output"></button>
+      </div>
       <div id="crafting-help" aria-label="Crafting help">
-        <p>Click a recipe to craft.</p>
-        <p>Ingredients can be anywhere in your inventory.</p>
-        <p>Bright recipes are ready. Dim recipes are missing ingredients.</p>
+        <p>Select a recipe to fill its pattern, or arrange the 2×2 grid yourself.</p>
+        <p>Take the output to craft. Shift-click crafts repeatedly while materials fit.</p>
+        <p>Bright recipes can be filled. Dim recipes are missing ingredients.</p>
       </div>
       <div id="crafting-list"></div>
     </div>
@@ -158,8 +163,13 @@
       <button id="crafting-table-close" type="button">Close</button>
     </div>
     <div id="crafting-table-help" aria-label="Crafting table help">
-      <p>Place ingredients on the table to craft advanced items.</p>
-      <p>Tools, treats, and decorative blocks require a Crafting Table.</p>
+      <p>Arrange ingredients in the 3×3 pattern, or select a recipe to autofill it.</p>
+      <p>Tools, treats, and decorative blocks require this larger grid.</p>
+    </div>
+    <div class="craft-grid-area" aria-label="3 by 3 crafting table grid">
+      <div id="table-craft-grid" class="craft-grid grid-3"></div>
+      <span class="craft-arrow" aria-hidden="true">→</span>
+      <button id="table-craft-output" class="craft-output" type="button" aria-label="Take crafted output"></button>
     </div>
     <div id="crafting-table-list"></div>
   </div>
@@ -172,10 +182,24 @@
       <button id="furnace-close" type="button">Close</button>
     </div>
     <div id="furnace-help" aria-label="Furnace help">
-      <p>Smelt ores into ingots and gems.</p>
-      <p>Sand can be smelted into glass.</p>
+      <p>Load an ingredient and candy fuel. The oven continues while you explore.</p>
+      <p>Blocked outputs pause safely; offline progress is capped at five minutes.</p>
+    </div>
+    <div id="oven-slots" class="oven-slots" aria-label="Candy Oven slots">
+      <button id="oven-input" class="oven-slot" type="button" aria-label="Oven input"></button>
+      <div class="oven-progress"><div id="oven-progress-fill"></div><span id="oven-progress-label">Idle</span></div>
+      <button id="oven-fuel" class="oven-slot" type="button" aria-label="Oven fuel"></button>
+      <span class="craft-arrow" aria-hidden="true">→</span>
+      <button id="oven-output" class="oven-slot output" type="button" aria-label="Oven output"></button>
     </div>
     <div id="furnace-list"></div>
+  </div>
+</div>
+
+<div id="chest-overlay">
+  <div id="chest-panel">
+    <div class="station-header"><h3>Cupcake Chest</h3><button id="chest-close" type="button">Close</button></div>
+    <div id="chest-grid" class="storage-grid" role="grid" aria-label="Cupcake Chest storage"></div>
   </div>
 </div>
 
@@ -225,26 +249,31 @@
   </div>
 </div>
 
-<script src="js/core.js?v=12"></script>
+<script src="js/core.js?v=18"></script>
 <script src="js/math.js?v=6"></script>
 <script src="js/noise.js?v=6"></script>
-<script src="js/blocks.js?v=6"></script>
-<script src="js/items.js?v=6"></script>
-<script src="js/state.js?v=12"></script>
+<script src="js/blocks.js?v=18"></script>
+<script src="js/items.js?v=18"></script>
+<script src="js/state.js?v=18"></script>
 <script src="js/events.js?v=7"></script>
 <script src="js/audio.js?v=7"></script>
 <script src="js/effects.js?v=12"></script>
 <script src="js/tools.js?v=12"></script>
-<script src="js/crafting.js?v=7"></script>
+<script src="js/crafting.js?v=18"></script>
 <script src="js/quests.js?v=7"></script>
 <script src="js/mobs.js?v=12"></script>
-<script src="js/webgl.js?v=6"></script>
-<script src="js/world.js?v=12"></script>
+<script src="js/webgl.js?v=18"></script>
+<script src="js/world.js?v=18"></script>
 <script src="js/drops.js?v=12"></script>
-<script src="js/persistence.js?v=12"></script>
-<script src="js/player.js?v=12"></script>
-<script src="js/input.js?v=14"></script>
-<script src="js/render.js?v=12"></script>
+<script src="js/oven.js?v=18"></script>
+<script src="js/utilities.js?v=18"></script>
+<script src="js/farming.js?v=19"></script>
+<script src="js/mechanisms.js?v=20"></script>
+<script src="js/structures.js?v=21"></script>
+<script src="js/persistence.js?v=18"></script>
+<script src="js/player.js?v=18"></script>
+<script src="js/input.js?v=18"></script>
+<script src="js/render.js?v=18"></script>
 <script src="js/ui.js?v=12"></script>
 <script src="js/main.js?v=12"></script>
 </body>

@@ -104,6 +104,8 @@ const game = {
     combat: { attackCooldown:0, invulnerableTime:0, dead:false },
     spawnPoint: { x:128.5,y:40,z:128.5 },
     spawnManager: { timer:1, sequence:0, warnedCycle:-1 },
+    farming: { accumulator:0, tick:0 },
+    mechanism: { accumulator:0, tick:0, lastProcessed:0 },
 
     // Mob state (from mobs.js)
     mobs: [],
@@ -121,6 +123,12 @@ const game = {
     furnaceOpen: false,
     furnacePos: null, // {x, y, z} of the placed Furnace block
     recipeGuide: null, // { category, recipeIndex } for the tracked recipe helper
+    playerCraftGrid: new Array(4).fill(null),
+    tableCraftGrid: new Array(9).fill(null),
+    blockEntities: new Map(),
+    blockStates: new Map(),
+    chestOpen: false,
+    chestPos: null,
 
     // Render loop state (from render.js)
     lastTime: 0,

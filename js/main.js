@@ -122,6 +122,11 @@ async function loadWorld() {
     loadbar.style.width = '65%';
     await new Promise(r => setTimeout(r, 10));
 
+    if(!existingSave || existingSave.generatorVersion >= 2) {
+        loadText.textContent = 'Hiding structure treasures...';
+        generateExplorationStructures(spawn.bestX, spawn.bestZ);
+    }
+
     loadText.textContent = 'Restoring saved world...';
     loadbar.style.width = '66%';
     await new Promise(r => setTimeout(r, 10));

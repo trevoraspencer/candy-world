@@ -1585,6 +1585,10 @@ function eatTreat(treatId) {
             restorePlayerHunger(3);
             addEffect(EFFECT_JUMP, 20);
             break;
+        case ITEM_GUMMY_BERRIES:
+            restorePlayerHunger(2);
+            restorePlayerHealth(1);
+            break;
     }
     // Spawn burst of game.particles when eating
     for (let i = 0; i < 8; i++) {

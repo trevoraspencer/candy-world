@@ -441,6 +441,28 @@ html, body {
 }
 
 /* ===== HOTBAR ===== */
+.craft-grid-area { display:flex; align-items:center; justify-content:center; gap:12px; margin:8px 0 14px; }
+.craft-grid { display:grid; gap:3px; padding:5px; background:#3D1525; border:3px solid #8B1F53; }
+.craft-grid.grid-2 { grid-template-columns:repeat(2,46px); }
+.craft-grid.grid-3 { grid-template-columns:repeat(3,46px); }
+.craft-grid-slot,.craft-output { width:46px; height:46px; position:relative; border:2px solid #6B1640; background:#FFF0F5; padding:3px; }
+.craft-grid-slot:focus-visible,.craft-output:focus-visible { outline:3px solid #FFD85C; outline-offset:1px; }
+.craft-grid-slot .slot-icon,.craft-output .slot-icon { width:34px; height:34px; margin:auto; image-rendering:pixelated; }
+.craft-arrow { color:#6B1640; font-size:28px; font-weight:900; }
+.craft-output.ready { box-shadow:0 0 0 3px #FFCE54,0 0 15px rgba(255,206,84,.7); }
+.oven-slots { display:grid; grid-template-columns:52px minmax(90px,1fr) 52px 28px 52px; gap:9px; align-items:center; margin:14px 0; }
+.oven-slot { width:52px; height:52px; position:relative; border:3px solid #6B1640; background:#FFF0F5; }
+.oven-slot .slot-icon { width:38px; height:38px; margin:auto; image-rendering:pixelated; }
+.oven-progress { height:22px; position:relative; overflow:hidden; border:3px solid #3D1525; background:#6B4050; color:#fff; font-size:9px; text-align:center; line-height:16px; }
+#oven-progress-fill { position:absolute; inset:0 auto 0 0; width:0; background:linear-gradient(90deg,#FF7A32,#FFD85C); }
+#oven-progress-label { position:relative; z-index:1; text-shadow:1px 1px #3D1525; }
+#chest-overlay { position:fixed;inset:0;display:none;z-index:28;align-items:center;justify-content:center;background:rgba(42,10,28,.82);padding:16px; }
+#chest-panel { width:min(560px,100%);padding:18px;background:#FFF0F5;border:4px solid #8B1F53;box-shadow:0 8px #3D1525; }
+.station-header { display:flex;align-items:center;justify-content:space-between;margin-bottom:12px; }
+.storage-grid { display:grid;grid-template-columns:repeat(9,minmax(38px,1fr));gap:4px; }
+.storage-slot { aspect-ratio:1;position:relative;background:#FFD6E8;border:2px solid #6B1640; }
+.storage-slot .slot-icon { width:80%;height:80%;margin:auto; }
+
 #hotbar {
   position: absolute; bottom: 12px; left: 50%;
   transform: translateX(-50%);
