@@ -371,66 +371,84 @@ function generateAtlas() {
     }
 
     function drawMarshmallowStone(idx, variant) {
-        fillTile(idx, ['#B8B0BC','#AAA2B0','#C5BEC8','#9E96A5'][variant]);
+        fillTile(idx, ['#B9B3BC','#AEA8B2','#C3BEC5','#A39DA8'][variant]);
         const [tx, ty] = tileXY(idx);
-        ctx.fillStyle = '#746C79';
-        for(let i = 0; i < 9; i++) {
+        ctx.fillStyle = '#8A838E';
+        for(let i = 0; i < 6; i++) {
             const px = 1 + Math.floor(hash2D(idx*19+i*41, 7) * 13);
             const py = 1 + Math.floor(hash2D(idx*23+i*37, 11) * 13);
-            ctx.fillRect(tx+px,ty+py,1+(i%2),1);
-            if(i % 3 === 0) ctx.fillRect(tx+px,ty+py+1,1,1);
+            ctx.fillRect(tx+px,ty+py,1+(i%3===0?1:0),1);
+            if(i === 2) ctx.fillRect(tx+px,ty+py+1,1,1);
         }
-        ctx.fillStyle = '#DDD7DF';
-        ctx.fillRect(tx+2+variant,ty+2,4,1);
-        ctx.fillRect(tx+10-variant,ty+10,3,1);
-        ctx.fillStyle = '#6B6370';
-        ctx.fillRect(tx+4,ty+6,4,1);
-        ctx.fillRect(tx+7,ty+7,1,2);
-        ctx.fillRect(tx+11,ty+13,3,1);
+        ctx.fillStyle = '#D7D2D9';
+        ctx.fillRect(tx+2+variant,ty+2,3,1);
+        ctx.fillRect(tx+10-variant,ty+10,2,1);
+        ctx.fillStyle = '#7D7682';
+        ctx.fillRect(tx+4,ty+7,3,1);
+        ctx.fillRect(tx+6,ty+8,1,1);
+        ctx.fillRect(tx+11,ty+13,2,1);
     }
 
     function drawGrahamCrumb(idx, variant) {
         fillTile(idx, ['#9A623A','#8A5333','#AE7040','#7B472D'][variant]);
         const [tx, ty] = tileXY(idx);
         ctx.fillStyle = '#5A321F';
-        ctx.fillRect(tx, ty+6+(variant%3), 16, 1);
-        ctx.fillRect(tx, ty+13-(variant%2), 16, 1);
-        for(let i = 0; i < 13; i++) {
+        const cracks = [
+            [1, 5, 4], [7, 2, 3], [11, 8, 4], [3, 12, 5],
+            [9, 14, 3], [13, 4, 2]
+        ];
+        for(let i = 0; i < cracks.length; i++) {
+            const [px, py, len] = cracks[(i + variant) % cracks.length];
+            ctx.fillRect(tx + px, ty + py, len, 1);
+            if((i + variant) % 3 === 0) ctx.fillRect(tx + px, ty + py + 1, 1, 1);
+        }
+        for(let i = 0; i < 9; i++) {
             const px = Math.floor(hash2D(idx*31+i*13, 17) * 16);
             const py = Math.floor(hash2D(idx*47+i*29, 19) * 16);
-            ctx.fillRect(tx+px,ty+py,1+(i%3===0?1:0),1);
+            ctx.fillRect(tx+px,ty+py,1,1);
         }
         ctx.fillStyle = '#D19A60';
-        for(let x=2+(variant%2);x<16;x+=5) ctx.fillRect(tx+x,ty+3,1,1);
+        for(let i=0;i<5;i++) {
+            const px = 1 + Math.floor(hash2D(idx*13+i*19, 53) * 14);
+            const py = 1 + Math.floor(hash2D(idx*17+i*23, 59) * 14);
+            ctx.fillRect(tx+px,ty+py,1,1);
+        }
         ctx.fillStyle = '#C0834C';
-        ctx.fillRect(tx+1,ty+10,4,1);
-        ctx.fillRect(tx+9,ty+4,3,1);
+        ctx.fillRect(tx+1+variant,ty+10,3,1);
+        ctx.fillRect(tx+10-variant,ty+4,3,1);
     }
 
     function drawWafer(idx, variant, side) {
         if(side) drawGrahamCrumb(idx, variant);
-        else fillTile(idx, ['#C94E72','#B94368','#D95C80','#A93C61'][variant]);
+        else fillTile(idx, ['#B64D67','#A94361','#C45A70','#9E3D59'][variant]);
         const [tx, ty] = tileXY(idx);
         if(side) {
-            ctx.fillStyle = '#D85B7E'; ctx.fillRect(tx,ty,16,3);
-            ctx.fillStyle = '#F1A0B4';
-            for(let x=1+variant;x<16;x+=5) ctx.fillRect(tx+x,ty+3,2,1+(x%2));
-            ctx.fillStyle = '#71344C'; ctx.fillRect(tx,ty+4,16,1);
+            ctx.fillStyle = ['#D96480','#C95776','#E1728B','#BE4B6C'][variant];
+            ctx.fillRect(tx,ty,16,3);
+            ctx.fillStyle = '#F3A9B9';
+            ctx.fillRect(tx+1+variant,ty+1,4,1);
+            ctx.fillRect(tx+10-variant,ty+2,3,1);
+            ctx.fillStyle = '#71344C';
+            ctx.fillRect(tx,ty+3,16,1);
         } else {
-            ctx.fillStyle = '#8D3153';
-            for(let p=(variant%2)+1;p<16;p+=4) {
-                for(let q=1;q<16;q+=4) {
-                    ctx.fillRect(tx+p,ty+q,2,1);
-                    ctx.fillRect(tx+p+1,ty+q+1,1,2);
-                }
+            // Strawberry-wafer turf: broad tonal crumbs and sparse seeds.
+            // Avoid a full-tile grid so whole fields remain calm at distance.
+            ctx.fillStyle = '#7F304A';
+            const darkCrumbs = [
+                [1,3,3,1], [6,1,2,2], [11,5,3,1],
+                [3,9,2,2], [8,12,4,1], [13,14,2,1]
+            ];
+            for(let i=0;i<darkCrumbs.length;i++) {
+                const [px,py,w,h] = darkCrumbs[(i+variant)%darkCrumbs.length];
+                ctx.fillRect(tx+px,ty+py,w,h);
             }
-            ctx.fillStyle='#F6B3C2';
-            ctx.fillRect(tx+2+variant,ty+2,2,1);
-            ctx.fillRect(tx+11-variant,ty+12,2,1);
-            ctx.fillStyle='#E67896';
-            for(let i=0;i<6;i++) {
-                const px=Math.floor(hash2D(idx*17+i*31,41)*15);
-                const py=Math.floor(hash2D(idx*23+i*19,43)*15);
+            ctx.fillStyle='#E78CA0';
+            ctx.fillRect(tx+2+variant,ty+6,3,1);
+            ctx.fillRect(tx+10-variant,ty+10,2,1);
+            ctx.fillStyle='#F5C5CE';
+            for(let i=0;i<4;i++) {
+                const px=1+Math.floor(hash2D(idx*17+i*31,41)*14);
+                const py=1+Math.floor(hash2D(idx*23+i*19,43)*14);
                 ctx.fillRect(tx+px,ty+py,1,1);
             }
         }
@@ -440,57 +458,71 @@ function generateAtlas() {
         const [tx, ty] = tileXY(idx);
         ctx.clearRect(tx, ty, tileSize, tileSize);
         const palettes = [
-            ['#6E183A','#9F244A','#C43B59'],
-            ['#552046','#84305B','#B84A6D'],
-            ['#7A2635','#AE3548','#D65C69'],
-            ['#4B2949','#704063','#A35A79']
+            ['#214E46','#35705E','#5C9A77','#91C797'],
+            ['#294B40','#3E765C','#70A879','#A5D29A'],
+            ['#263F46','#376A6C','#5C9690','#8BC6AB'],
+            ['#3D4B38','#60754C','#8FA263','#C0CE82']
         ];
         const palette = palettes[variant % palettes.length];
         for(let py = 0; py < tileSize; py++) {
             for(let px = 0; px < tileSize; px++) {
-                const gap = hash2D(px + idx * 53, py + idx * 97) < 0.11 &&
-                    px > 1 && px < 14 && py > 1 && py < 14;
-                if(gap) continue;
-                const cluster = hash2D(Math.floor((px + variant) / 3) + idx, Math.floor((py - variant) / 3) + 19);
-                ctx.fillStyle = cluster < 0.28 ? palette[0] : cluster < 0.60 ? palette[1] : palette[2];
+                const edgeDistance = Math.min(px, py, 15 - px, 15 - py);
+                const edgeGap = edgeDistance < 2 &&
+                    hash2D(px + idx * 53, py + idx * 97) < (edgeDistance === 0 ? 0.34 : 0.12);
+                const interiorGap = edgeDistance > 2 &&
+                    hash2D(px + idx * 71, py + idx * 113) < 0.055;
+                if(edgeGap || interiorGap) continue;
+                const cluster = hash2D(
+                    Math.floor((px + variant * 2) / 4) + idx,
+                    Math.floor((py - variant) / 4) + 19
+                );
+                ctx.fillStyle = cluster < 0.20 ? palette[0] :
+                    cluster < 0.51 ? palette[1] :
+                    cluster < 0.84 ? palette[2] : palette[3];
                 ctx.fillRect(tx + px, ty + py, 1, 1);
             }
         }
-        for(let i=0;i<7;i++) {
+        // Small raspberry fruit and sugar-light flecks provide identity
+        // without turning every face into a repeated emblem.
+        for(let i=0;i<5;i++) {
             const px = 1 + Math.floor(hash2D(idx * 31 + i * 17, 211) * 13);
             const py = 1 + Math.floor(hash2D(idx * 47 + i * 23, 223) * 13);
-            ctx.fillStyle = i % 3 === 0 ? '#F5E5D5' : variant % 2 ? '#E29AAF' : '#EE7C96';
-            ctx.fillRect(tx + px, ty + py, i % 2 ? 2 : 1, 1);
+            ctx.fillStyle = i === 0 ? '#F4E6C4' : variant % 2 ? '#D75D77' : '#E87889';
+            ctx.fillRect(tx + px, ty + py, 1, 1);
         }
     }
 
-    function drawLollipopCandy(idx, variant) {
+    function drawGumdropFoliage(idx, variant) {
         const [tx, ty] = tileXY(idx);
         const palettes = [
-            ['#8D204F','#C92F65','#F080A2'],
-            ['#682052','#A12B6B','#E2689A'],
-            ['#9A293F','#D7445B','#F49A9F'],
-            ['#4F285A','#7D3A78','#C4649A']
+            ['#772D50','#A84165','#D66B83','#EE9BA8'],
+            ['#4C315A','#71446D','#A56382','#D597A6'],
+            ['#87383F','#B34D56','#DD7477','#F1A09B'],
+            ['#5C355E','#804A72','#B26C8A','#DDA2B0']
         ];
         const palette = palettes[variant % palettes.length];
-        const cx = 7.5 + (variant % 2 ? 0.5 : -0.5);
-        const cy = 7.5 + (variant > 1 ? 0.5 : -0.5);
         for(let py=0;py<tileSize;py++) {
             for(let px=0;px<tileSize;px++) {
-                const dx=px-cx,dy=py-cy;
-                const distance=Math.sqrt(dx*dx+dy*dy);
-                const angle=Math.atan2(dy,dx);
-                const spiral=((angle/(Math.PI*2)+distance*0.145+variant*0.19)%1+1)%1;
-                ctx.fillStyle=spiral<0.17?palette[2]:spiral>0.83?palette[0]:palette[1];
+                // Four-pixel clusters give the canopy a hand-built gumdrop
+                // surface instead of an icon repeated on every cube.
+                const cluster = hash2D(
+                    Math.floor((px + variant) / 4) + idx * 3,
+                    Math.floor((py + variant * 2) / 4) + 97
+                );
+                const granular = hash2D(px + idx * 43, py + idx * 61);
+                ctx.fillStyle = cluster < 0.19 ? palette[0] :
+                    cluster < 0.56 ? palette[1] :
+                    cluster < 0.88 ? palette[2] : palette[3];
+                if(granular > 0.91) ctx.fillStyle = palette[Math.min(3, Math.floor(cluster * 4) + 1)];
                 ctx.fillRect(tx+px,ty+py,1,1);
             }
         }
-        ctx.fillStyle='#FFD7E0';
-        ctx.fillRect(tx+3+variant%2,ty+3,4,1);
-        ctx.fillRect(tx+3,ty+4,1,2);
-        ctx.fillStyle='rgba(60,18,43,.72)';
-        ctx.fillRect(tx,ty+15,16,1);
-        ctx.fillRect(tx+15,ty,1,16);
+        ctx.fillStyle='rgba(255,236,222,.78)';
+        ctx.fillRect(tx+2+variant,ty+2,3,1);
+        ctx.fillRect(tx+2+variant,ty+3,1,2);
+        ctx.fillStyle='rgba(55,25,48,.30)';
+        ctx.fillRect(tx+2,ty+14,5,1);
+        ctx.fillRect(tx+12,ty+9,1,4);
     }
 
     // Tile 0: Stone
@@ -507,7 +539,7 @@ function generateAtlas() {
 
     // Tile 4: Sand
     fillTile(4, '#DDBF83');
-    addNoise(4, ['#F1D89F', '#C9A56A', '#F7E5B4', '#A98654'], 0.28);
+    addNoise(4, ['#F1D89F', '#C9A56A', '#F7E5B4', '#A98654'], 0.14);
 
     // Tile 5: Water
     fillTile(5, '#4899B2');
@@ -559,9 +591,9 @@ function generateAtlas() {
     // Tile 8: clustered berry leaves with candy-cane highlights and cutout gaps.
     drawBerryLeaves(8, 0);
 
-    // Tile 9: Snow (red)
+    // Tile 9: Snow
     fillTile(9, '#E9EEF4');
-    addNoise(9, ['#FFFFFF', '#C8D6E3', '#F6C8D8'], 0.18);
+    addNoise(9, ['#FFFFFF', '#D1DDE6', '#F2D6E1'], 0.10);
 
     // Tile 10-15: Ores
     addOreSpecks(10, '#AAA2B0', '#D7A07A');    // Iron
@@ -736,17 +768,24 @@ function generateAtlas() {
     addNoise(33, ['#D7CBCE', '#FFFFFF', '#E2C7D1'], 0.19);
 
     // Tile 34: Lollipop Stick
-    fillTile(34, '#DEB887');
+    fillTile(34, '#B98758');
     {
         const [tx, ty] = tileXY(34);
-        ctx.fillStyle = '#C8A070';
-        ctx.fillRect(tx+6, ty, 4, tileSize);
-        ctx.fillStyle = '#E8C8A0';
-        ctx.fillRect(tx+7, ty, 2, tileSize);
+        ctx.fillStyle = '#845B3B';
+        ctx.fillRect(tx+2, ty, 2, tileSize);
+        ctx.fillRect(tx+10, ty, 1, tileSize);
+        ctx.fillStyle = '#D8AC72';
+        ctx.fillRect(tx+5, ty, 3, tileSize);
+        ctx.fillStyle = '#F0C98E';
+        ctx.fillRect(tx+6, ty+1, 1, 6);
+        ctx.fillRect(tx+6, ty+10, 1, 4);
+        ctx.fillStyle = '#6B452F';
+        ctx.fillRect(tx+12,ty+5,2,2);
+        ctx.fillRect(tx+13,ty+6,1,2);
     }
 
-    // Tile 35: Lollipop Top
-    drawLollipopCandy(35, 0);
+    // Tile 35: gumdrop foliage (save-stable Lollipop Top block ID).
+    drawGumdropFoliage(35, 0);
 
     for(let variant=1; variant<4; variant++) {
         drawBerryLeaves(35+variant, variant);
@@ -754,7 +793,7 @@ function generateAtlas() {
         drawGrahamCrumb(42+variant, variant);
         drawWafer(45+variant, variant, false);
         drawWafer(48+variant, variant, true);
-        drawLollipopCandy(51+variant, variant);
+        drawGumdropFoliage(51+variant, variant);
     }
     // Utility blocks — original candy-pixel silhouettes.
     drawWafer(60,2,false); { const [x,y]=tileXY(60);ctx.fillStyle='#7A2948';ctx.fillRect(x+2,y+4,12,9);ctx.fillStyle='#FFD85C';ctx.fillRect(x+7,y+7,2,3); }
@@ -789,6 +828,9 @@ function generateAtlas() {
     game.gl.generateMipmap(game.gl.TEXTURE_2D);
     game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_MIN_FILTER, game.gl.NEAREST_MIPMAP_LINEAR);
     game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_MAG_FILTER, game.gl.NEAREST);
+    // A 16px atlas tile has four isolated mip levels. Stopping there keeps
+    // distant textures stable without blending neighboring tile identities.
+    game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_MAX_LEVEL, 4);
     game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_WRAP_S, game.gl.CLAMP_TO_EDGE);
     game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_WRAP_T, game.gl.CLAMP_TO_EDGE);
     return tex;
@@ -806,15 +848,18 @@ function generateCloudTexture() {
     const imgData = ctx.createImageData(size, size);
     for(let y = 0; y < size; y++) {
         for(let x = 0; x < size; x++) {
-            const bx = Math.floor(x / 4) * 4;
-            const by = Math.floor(y / 4) * 4;
-            const broad = fbm2D(bx * 0.018, by * 0.018, 4);
-            const detail = fbm2D(bx * 0.052 + 17, by * 0.052 + 31, 2);
-            const v = broad * 0.78 + detail * 0.22;
-            const alpha = v > 0.66 ? 0.88 : v > 0.61 ? 0.55 : v > 0.57 ? 0.22 : 0;
+            const cellX = Math.floor(x / 8);
+            const cellY = Math.floor(y / 8);
+            const broad = fbm2D(cellX * 0.078 + 19, cellY * 0.078 + 37, 4);
+            const breakup = hash2D(cellX * 23 + 11, cellY * 29 + 17);
+            const v = broad * 0.88 + breakup * 0.12;
+            const alpha = v > 0.70 ? 0.92 : v > 0.655 ? 0.58 : 0;
+            const shade = v > 0.75 ? 252 : 238;
             const i = (y * size + x) * 4;
-            imgData.data[i] = 247; imgData.data[i+1] = 239; imgData.data[i+2] = 248;
-            imgData.data[i+3] = Math.min(255, alpha * 232);
+            imgData.data[i] = shade;
+            imgData.data[i+1] = shade - 3;
+            imgData.data[i+2] = Math.min(255, shade + 2);
+            imgData.data[i+3] = Math.min(255, alpha * 238);
         }
     }
     ctx.putImageData(imgData, 0, 0);
@@ -843,15 +888,15 @@ let cUni;
         '    vUV = aUV;\n' +
         '}\n',
         GLSL_PREAMBLE +
-        'in vec2 vUV;\nuniform sampler2D uTex;\nuniform vec2 uOffset;\nuniform float uAlpha;\nout vec4 fragColor;\n' +
+        'in vec2 vUV;\nuniform sampler2D uTex;\nuniform vec2 uOffset;\nuniform float uAlpha;\nuniform vec3 uTint;\nout vec4 fragColor;\n' +
         'void main() {\n' +
         '    vec4 c = texture(uTex, vUV + uOffset);\n' +
         '    if(c.a < 0.05) discard;\n' +
-        '    fragColor = vec4(c.rgb, c.a * uAlpha);\n' +
+        '    fragColor = vec4(c.rgb * uTint, c.a * uAlpha);\n' +
         '}\n'
     );
     if(!cloudProgram) throw new Error('Failed to create cloud shader program');
-    cUni = getUniforms(cloudProgram, ['uVP', 'uTex', 'uOffset', 'uHeight', 'uAlpha', 'uCenter']);
+    cUni = getUniforms(cloudProgram, ['uVP', 'uTex', 'uOffset', 'uHeight', 'uAlpha', 'uCenter', 'uTint']);
     const S = 200;
     const verts = new Float32Array([
         -S,58,-S, 0,0,  S,58,-S, 8,0,  S,58,S, 8,8,

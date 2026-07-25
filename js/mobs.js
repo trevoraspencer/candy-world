@@ -15,6 +15,18 @@ let mobShadowVAO = null;
 let mobShadowVBO = null;
 let mobShadowCapacity = 0;
 let mobShadowData = new Float32Array(0);
+const mobShadowGroundYs = [];
+const MOB_SHADOW_RING = new Float32Array([
+    1, 0,
+    0.70710678, 0.70710678,
+    0, 1,
+    -0.70710678, 0.70710678,
+    -1, 0,
+    -0.70710678, -0.70710678,
+    0, -1,
+    0.70710678, -0.70710678,
+    1, 0
+]);
 
 const MOB_FACE_DEFS = [
     { nIdx: 0, corners: [[0,0,0],[0,1,0],[0,1,1],[0,0,1]] },
@@ -59,7 +71,7 @@ const COL_SNOW = colorRgb('#FFF8FB');
 const COL_LIGHT_PINK = colorRgb('#FFB6C1');
 const COL_TAN = colorRgb('#DEB887');
 const COL_DARK_PLUM = colorRgb('#6B1640');
-const COL_LAVENDER = colorRgb('#FFF0F5');
+const COL_LAVENDER = colorRgb('#D8CAE4');
 const COL_MAGENTA = colorRgb('#C71585');
 const COL_GOLD = colorRgb('#FFD700');
 const COL_ROSE = colorRgb('#E8B4C8');
@@ -74,6 +86,9 @@ const COL_CARAMEL = colorRgb('#B97A48');
 const COL_COOKIE = colorRgb('#8A5739');
 const COL_MINT = colorRgb('#74C7A1');
 const COL_SKY = colorRgb('#6EB9D2');
+const COL_STRAWBERRY = colorRgb('#D9788D');
+const COL_RASPBERRY_ROBE = colorRgb('#B55776');
+const COL_GINGER = colorRgb('#B86E43');
 
 // Simple per-mob color jitter using the 0-1 variant for visual variety without new assets
 function jitterColor(col, v, amt = 0.07) {
@@ -304,8 +319,10 @@ function appendPigDetails(mob) {
     const wag = Math.sin(t * 4.8 + 1.2) * 0.08 * s;
     pushMobPart(mob, -bodyHalfL - 0.23 * s, bodyY0 + bodyH * 0.35, -0.07 * s + wag, -bodyHalfL - 0.13 * s, bodyY0 + bodyH * 0.55, -0.02 * s + wag, COL_HOT_PINK);
     pushMobPart(mob, -bodyHalfL - 0.31 * s, bodyY0 + bodyH * 0.49, 0.02 * s + wag, -bodyHalfL - 0.20 * s, bodyY0 + bodyH * 0.67, 0.08 * s + wag, COL_HOT_PINK);
-    pushMobPart(mob, bodyHalfL + headL * 0.12, bodyY0 + headH * 0.70, -headW * 1.05, bodyHalfL + headL * 0.34, bodyY0 + headH * 0.94, -headW * 0.48, COL_BROWN, headYawOff);
-    pushMobPart(mob, bodyHalfL + headL * 0.12, bodyY0 + headH * 0.70,  headW * 0.48, bodyHalfL + headL * 0.34, bodyY0 + headH * 0.94,  headW * 1.05, COL_BROWN, headYawOff);
+    pushMobPart(mob, bodyHalfL + headL * 0.12, bodyY0 + headH * 0.70, -headW * 1.05, bodyHalfL + headL * 0.34, bodyY0 + headH * 0.94, -headW * 0.48, COL_DARK_PLUM, headYawOff);
+    pushMobPart(mob, bodyHalfL + headL * 0.12, bodyY0 + headH * 0.70,  headW * 0.48, bodyHalfL + headL * 0.34, bodyY0 + headH * 0.94,  headW * 1.05, COL_DARK_PLUM, headYawOff);
+    const patchY = bodyY0 + bodyH * (0.46 + variantSeed(mob, 14) * 0.18);
+    pushMobPatch(mob, -bodyHalfL * 0.36, patchY, -0.205*s, bodyHalfL * 0.18, patchY + 0.12*s, -0.17*s, COL_ROSE);
 }
 
 function appendCowDetails(mob) {
@@ -314,9 +331,9 @@ function appendCowDetails(mob) {
     pushMobPart(mob, bodyHalfL + headL * 0.55, bodyY0 + 0.02 * s, -headW * 0.58, bodyHalfL + headL + 0.15 * s, bodyY0 + headH * 0.45, headW * 0.58, COL_LIGHT_PINK, headYawOff);
     const spots = [
         [-0.52, -1.04, 0.18, COL_DARK_PLUM],
-        [-0.08,  1.01, 0.16, COL_CHOCOLATE],
+        [-0.08,  1.01, 0.16, COL_CREAM],
         [ 0.28, -1.03, 0.14, COL_DARK_PLUM],
-        [ 0.58,  1.02, 0.13, COL_CHOCOLATE]
+        [ 0.58,  1.02, 0.13, COL_CREAM]
     ];
     for (const [px, side, sz, col] of spots) {
         const y = bodyY0 + bodyH * (0.42 + variantSeed(mob, px * 10) * 0.25);
@@ -514,11 +531,11 @@ function appendWardenMob(mob) {
 function appendMobGeometry(mob) {
     switch(mob.type) {
         case MOB_PIG:
-            appendQuadrupedMob(mob, { body: COL_CHOCOLATE, belly: COL_BLUSH, head: COL_CHOCOLATE, snout: COL_HOT_PINK, legs: COL_COOKIE, ear: COL_COOKIE, tail: COL_HOT_PINK });
+            appendQuadrupedMob(mob, { body: COL_STRAWBERRY, belly: COL_BLUSH, head: COL_STRAWBERRY, snout: COL_HOT_PINK, legs: COL_DARK_PLUM, ear: COL_DARK_PLUM, tail: COL_HOT_PINK });
             appendPigDetails(mob);
             break;
         case MOB_COW:
-            appendQuadrupedMob(mob, { body: COL_CREAM, belly: COL_LIGHT_PINK, head: COL_CREAM, horn: COL_TAN, hornTip: COL_DARK_PLUM, legs: COL_COOKIE, tail: COL_LIGHT_PINK, ear: COL_CREAM }, { bodyHalfL: 0.38, bodyHalfW: 0.2, bodyH: 0.4 });
+            appendQuadrupedMob(mob, { body: COL_CARAMEL, belly: COL_CREAM, head: COL_CARAMEL, horn: COL_TAN, hornTip: COL_DARK_PLUM, legs: COL_COOKIE, tail: COL_COOKIE, ear: COL_CARAMEL }, { bodyHalfL: 0.38, bodyHalfW: 0.2, bodyH: 0.4 });
             appendCowDetails(mob);
             break;
         case MOB_SHEEP:
@@ -537,10 +554,10 @@ function appendMobGeometry(mob) {
             appendUnicornDetails(mob);
             break;
         case MOB_CANDY_VILLAGER:
-            appendVillagerMob(mob, { body: COL_LIGHT_PINK, head: COL_LAVENDER, hat: COL_HOT_PINK, arms: COL_LIGHT_PINK, legs: COL_LIGHT_PINK });
+            appendVillagerMob(mob, { body: COL_RASPBERRY_ROBE, head: COL_CREAM, hat: COL_HOT_PINK, arms: COL_RASPBERRY_ROBE, legs: COL_DARK_PLUM });
             break;
         case MOB_GINGER_VILLAGER:
-            appendVillagerMob(mob, { body: COL_CHOCOLATE, head: COL_LAVENDER, hat: COL_BLUSH, arms: COL_CHOCOLATE, legs: COL_CHOCOLATE });
+            appendVillagerMob(mob, { body: COL_GINGER, head: COL_CARAMEL, hat: COL_CREAM, arms: COL_GINGER, legs: COL_COOKIE });
             break;
         case MOB_WARDEN:
             appendWardenMob(mob);
@@ -894,9 +911,11 @@ function placeVillagerHouse(vx, vy, vz, type) {
     setBlock(vx + 1, vy + 1, vz + 3, CRAFTING_TABLE);
 }
 
-function buildVillagerHouses() {
+function buildVillagerHouses(protectedX = game.spawnPoint.x, protectedZ = game.spawnPoint.z) {
     for (const mob of game.mobs) {
         if ((mob.type === MOB_CANDY_VILLAGER || mob.type === MOB_GINGER_VILLAGER) && !mob.baby && !mob.built) {
+            const spawnDx = mob.x - protectedX, spawnDz = mob.z - protectedZ;
+            if(spawnDx * spawnDx + spawnDz * spawnDz < 18 * 18) continue;
             const hx = Math.floor(mob.x) - 2;
             const hz = Math.floor(mob.z) - 2;
             const hy = findGround(hx + 2, hz + 2) - 1;
@@ -1151,25 +1170,27 @@ function saveMobGeomState(mob) {
 }
 
 // ====== MOB RENDERING ======
-function writeMobShadow(mob, scale, start) {
+function writeMobShadow(mob, scale, start, groundY) {
     const size = getMobRenderSize(mob);
     const radiusX = size * (mob.type === MOB_CHICKEN ? 0.22 : mob.type === MOB_WARDEN ? 0.34 : 0.42) * scale;
     const radiusZ = size * (mob.type === MOB_CHICKEN ? 0.18 : mob.type === MOB_WARDEN ? 0.28 : 0.27) * scale;
-    const groundY = findGround(Math.floor(mob.x), Math.floor(mob.z));
     const y = groundY + 0.016 + (scale < 0.8 ? 0.002 : 0);
+    const theta = Math.PI / 2 - (mob.yaw || 0);
+    const cosYaw = Math.cos(theta), sinYaw = Math.sin(theta);
     let offset = start;
     for(let i=0;i<8;i++) {
-        const a0 = i * Math.PI / 4;
-        const a1 = (i + 1) * Math.PI / 4;
+        const ring0 = i * 2, ring1 = ring0 + 2;
+        const localX0 = MOB_SHADOW_RING[ring0] * radiusX, localZ0 = MOB_SHADOW_RING[ring0 + 1] * radiusZ;
+        const localX1 = MOB_SHADOW_RING[ring1] * radiusX, localZ1 = MOB_SHADOW_RING[ring1 + 1] * radiusZ;
         mobShadowData[offset++] = mob.x;
         mobShadowData[offset++] = y;
         mobShadowData[offset++] = mob.z;
-        mobShadowData[offset++] = mob.x + Math.cos(a0) * radiusX;
+        mobShadowData[offset++] = mob.x + localX0 * cosYaw - localZ0 * sinYaw;
         mobShadowData[offset++] = y;
-        mobShadowData[offset++] = mob.z + Math.sin(a0) * radiusZ;
-        mobShadowData[offset++] = mob.x + Math.cos(a1) * radiusX;
+        mobShadowData[offset++] = mob.z + localX0 * sinYaw + localZ0 * cosYaw;
+        mobShadowData[offset++] = mob.x + localX1 * cosYaw - localZ1 * sinYaw;
         mobShadowData[offset++] = y;
-        mobShadowData[offset++] = mob.z + Math.sin(a1) * radiusZ;
+        mobShadowData[offset++] = mob.z + localX1 * sinYaw + localZ1 * cosYaw;
     }
     return offset;
 }
@@ -1182,9 +1203,17 @@ function renderMobShadows(vp, visible) {
         mobShadowData = new Float32Array(mobShadowCapacity);
     }
     let offset = 0;
-    for(const mob of visible) offset = writeMobShadow(mob, 1, offset);
+    mobShadowGroundYs.length = visible.length;
+    for(let i = 0; i < visible.length; i++) {
+        const mob = visible[i];
+        const groundY = findGround(Math.floor(mob.x), Math.floor(mob.z));
+        mobShadowGroundYs[i] = groundY;
+        offset = writeMobShadow(mob, 1, offset, groundY);
+    }
     const innerStart = offset;
-    for(const mob of visible) offset = writeMobShadow(mob, 0.62, offset);
+    for(let i = 0; i < visible.length; i++) {
+        offset = writeMobShadow(visible[i], 0.62, offset, mobShadowGroundYs[i]);
+    }
 
     if(!mobShadowVAO) {
         mobShadowVAO = game.gl.createVertexArray();
@@ -1204,9 +1233,9 @@ function renderMobShadows(vp, visible) {
     game.gl.blendFunc(game.gl.SRC_ALPHA, game.gl.ONE_MINUS_SRC_ALPHA);
     game.gl.depthMask(false);
     game.gl.disable(game.gl.CULL_FACE);
-    game.gl.uniform4f(lUni.uColor, 0.055, 0.035, 0.065, 0.10 + game.daylight * 0.04);
+    game.gl.uniform4f(lUni.uColor, 0.055, 0.035, 0.065, 0.15 + game.daylight * 0.05);
     game.gl.drawArrays(game.gl.TRIANGLES, 0, vertsPerLayer);
-    game.gl.uniform4f(lUni.uColor, 0.035, 0.022, 0.04, 0.13 + game.daylight * 0.06);
+    game.gl.uniform4f(lUni.uColor, 0.035, 0.022, 0.04, 0.20 + game.daylight * 0.07);
     game.gl.drawArrays(game.gl.TRIANGLES, innerStart / 3, vertsPerLayer);
     game.gl.depthMask(true);
     game.gl.disable(game.gl.BLEND);

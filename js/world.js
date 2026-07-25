@@ -257,68 +257,105 @@ function generateChunk(cx, cz) {
 
 // ====== TREE GENERATION ======
 function placeTree(wx, wz, h, biome) {
+    const setIfAir = (x, y, z, block) => {
+        if(y > 0 && y < CHUNK_H && getBlock(x, y, z) === AIR) setBlock(x, y, z, block);
+    };
+    const placeCanopyLayer = (centerX, centerZ, y, radius, block, salt, sparse = false) => {
+        for(let dx = -radius; dx <= radius; dx++) {
+            for(let dz = -radius; dz <= radius; dz++) {
+                const ax = Math.abs(dx), az = Math.abs(dz);
+                if(radius > 1 && ax === radius && az === radius) continue;
+                if(sparse && ax + az > radius + 1) continue;
+                const edge = Math.max(ax, az) === radius;
+                const trim = hash2D(
+                    centerX * 37 + dx * 61 + salt * 101,
+                    centerZ * 43 + dz * 67 + y * 7
+                );
+                if(edge && trim < 0.12) continue;
+                setIfAir(centerX + dx, y, centerZ + dz, block);
+            }
+        }
+    };
+
     switch(biome) {
         case BIOME_FOREST: {
-            const trunk = 4 + Math.floor(hash2D(wx*3, wz*7) * 3);
-            const rad = 2 + Math.floor(hash2D(wx*11, wz*13) * 2);
-            for(let y = 1; y <= trunk; y++) setBlock(wx, h+y, wz, CANDY_CANE_PILLAR);
+            const shape = hash2D(wx * 11 + 17, wz * 13 + 29);
+            const trunk = 5 + Math.floor(hash2D(wx*3, wz*7) * 3);
+            const trunkBlock = shape > 0.84 ? CANDY_CANE_PILLAR : WOOD;
+            for(let y = 1; y <= trunk; y++) setBlock(wx, h+y, wz, trunkBlock);
+            const branchY = h + trunk - 2;
+            const branchDirs = [[1,0],[-1,0],[0,1],[0,-1]];
+            for(let i=0;i<branchDirs.length;i++) {
+                if(hash2D(wx * 71 + i * 19, wz * 83 + i * 23) < 0.34) continue;
+                const [dx,dz] = branchDirs[i];
+                setIfAir(wx+dx, branchY + (i % 2), wz+dz, trunkBlock);
+            }
             const cy = h + trunk;
-            for(let dy = -rad; dy <= rad; dy++)
-                for(let dx = -rad; dx <= rad; dx++)
-                    for(let dz = -rad; dz <= rad; dz++) {
-                        if(dx*dx+dy*dy+dz*dz <= rad*rad+1) {
-                            const bx=wx+dx, by=cy+dy, bz=wz+dz;
-                            if(getBlock(bx,by,bz)===AIR) setBlock(bx,by,bz, LEAVES);
-                        }
-                    }
+            placeCanopyLayer(wx, wz, cy - 1, 2, LEAVES, 1);
+            placeCanopyLayer(wx, wz, cy, shape > 0.58 ? 3 : 2, LEAVES, 2, shape > 0.58);
+            placeCanopyLayer(wx, wz, cy + 1, 2, LEAVES, 3);
+            placeCanopyLayer(wx, wz, cy + 2, 1, LEAVES, 4);
+            if(shape > 0.68) {
+                const ox = hash2D(wx * 19, wz * 31) > 0.5 ? 2 : -2;
+                const oz = hash2D(wx * 29, wz * 37) > 0.5 ? 1 : -1;
+                placeCanopyLayer(wx + ox, wz + oz, cy, 1, LEAVES, 5);
+            }
             break;
         }
         case BIOME_MOUNTAINS: {
-            const trunk = 5 + Math.floor(hash2D(wx*5, wz*9) * 3);
+            const trunk = 6 + Math.floor(hash2D(wx*5, wz*9) * 3);
             for(let y = 1; y <= trunk; y++) setBlock(wx, h+y, wz, WOOD);
-            // Cone of leaves
-            for(let layer = 0; layer < trunk - 1; layer++) {
-                const by = h + trunk - layer;
-                const rad = Math.floor(layer * 0.7) + 1;
-                for(let dx = -rad; dx <= rad; dx++)
-                    for(let dz = -rad; dz <= rad; dz++) {
-                        if(Math.abs(dx)+Math.abs(dz) <= rad+1) {
-                            const bx=wx+dx, bz=wz+dz;
-                            if(getBlock(bx,by,bz)===AIR) {
-                                setBlock(bx,by,bz, layer === 0 ? SNOW : LEAVES);
-                            }
-                        }
-                    }
+            const top = h + trunk + 1;
+            setIfAir(wx, top, wz, SNOW);
+            placeCanopyLayer(wx, wz, top - 1, 1, LEAVES, 11, true);
+            placeCanopyLayer(wx, wz, top - 2, 2, LEAVES, 12, true);
+            placeCanopyLayer(wx, wz, top - 3, 1, LEAVES, 13, true);
+            placeCanopyLayer(wx, wz, top - 4, 3, LEAVES, 14, true);
+            placeCanopyLayer(wx, wz, top - 5, 2, LEAVES, 15, true);
+            if(trunk > 7) placeCanopyLayer(wx, wz, top - 6, 3, LEAVES, 16, true);
+            for(const [dx,dz] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+                if(hash2D(wx + dx * 73, wz + dz * 79) > 0.56) setIfAir(wx+dx, top-2, wz+dz, SNOW);
             }
             break;
         }
         case BIOME_PLAINS: {
-            const trunk = 3 + Math.floor(hash2D(wx*7, wz*11) * 3);
-            const rad = 2;
+            const shape = hash2D(wx * 17 + 41, wz * 23 + 53);
+            const trunk = 4 + Math.floor(hash2D(wx*7, wz*11) * 3);
             for(let y = 1; y <= trunk; y++) setBlock(wx, h+y, wz, LOLLIPOP_STICK);
-            const cy = h + trunk + 1;
-            for(let dy = -rad; dy <= rad; dy++)
-                for(let dx = -rad; dx <= rad; dx++)
-                    for(let dz = -rad; dz <= rad; dz++) {
-                        if(dx*dx+dy*dy+dz*dz <= rad*rad) {
-                            const bx=wx+dx, by=cy+dy, bz=wz+dz;
-                            if(getBlock(bx,by,bz)===AIR) setBlock(bx,by,bz, LOLLIPOP_TOP);
-                        }
-                    }
+            const cy = h + trunk;
+            const branchY = cy - 1;
+            if(shape > 0.32) setIfAir(wx + (shape > 0.66 ? 1 : -1), branchY, wz, LOLLIPOP_STICK);
+            if(shape < 0.74) setIfAir(wx, branchY, wz + (shape > 0.48 ? 1 : -1), LOLLIPOP_STICK);
+            placeCanopyLayer(wx, wz, cy - 1, 1, LOLLIPOP_TOP, 21);
+            placeCanopyLayer(wx, wz, cy, 2, LOLLIPOP_TOP, 22);
+            placeCanopyLayer(wx, wz, cy + 1, 2, LOLLIPOP_TOP, 23, shape < 0.34);
+            placeCanopyLayer(wx, wz, cy + 2, 1, LOLLIPOP_TOP, 24);
+            setIfAir(wx, cy + 3, wz, LOLLIPOP_TOP);
+            if(shape > 0.63) {
+                const ox = shape > 0.82 ? 2 : -2;
+                const oz = hash2D(wx * 43, wz * 47) > 0.5 ? 1 : -1;
+                placeCanopyLayer(wx + ox, wz + oz, cy + 1, 1, LOLLIPOP_TOP, 25);
+            }
             break;
         }
         case BIOME_BEACH: {
             const trunk = 5 + Math.floor(hash2D(wx*9, wz*13) * 3);
-            for(let y = 1; y <= trunk; y++) setBlock(wx, h+y, wz, WOOD);
+            const leanX = hash2D(wx * 31, wz * 37) > 0.5 ? 1 : -1;
+            for(let y = 1; y <= trunk; y++) {
+                const offset = y > Math.floor(trunk * 0.62) ? leanX : 0;
+                setBlock(wx + offset, h+y, wz, WOOD);
+            }
+            const crownX = wx + leanX;
             const cy = h + trunk;
-            for(let dx = -2; dx <= 2; dx++)
-                for(let dz = -2; dz <= 2; dz++) {
-                    if(Math.abs(dx)+Math.abs(dz) <= 3) {
-                        if(getBlock(wx+dx,cy,wz+dz)===AIR) setBlock(wx+dx,cy,wz+dz, FROSTING_PINK);
-                        if(getBlock(wx+dx,cy+1,wz+dz)===AIR && Math.abs(dx)+Math.abs(dz)<=1)
-                            setBlock(wx+dx,cy+1,wz+dz, FROSTING_PINK);
-                    }
+            placeCanopyLayer(crownX, wz, cy, 2, LEAVES, 31, true);
+            placeCanopyLayer(crownX, wz, cy + 1, 1, LEAVES, 32);
+            for(const [dx,dz] of [[-2,0],[2,0],[0,-2],[0,2]]) {
+                if(hash2D(wx + dx * 17, wz + dz * 19) > 0.28) {
+                    setIfAir(crownX + dx, cy - 1, wz + dz, LEAVES);
                 }
+            }
+            setIfAir(crownX + 1, cy - 1, wz, FROSTING_PINK);
+            setIfAir(crownX, cy - 1, wz + 1, FROSTING_PINK);
             break;
         }
         case BIOME_DEEP_DARK: {
@@ -344,20 +381,31 @@ function generateTrees(minX=2,maxX=WORLD_W-2,minZ=2,maxZ=WORLD_D-2) {
         for(let wx = Math.max(2,minX); wx < Math.min(WORLD_W-2,maxX); wx++) {
             const biome = getBiome(wx, wz);
             const r = hash2D(wx * 47 + 12345, wz * 91 + 67890);
+            const grove = fbm2D(wx * 0.022 + 1810, wz * 0.022 + 2110, 2);
             let density;
             switch(biome) {
-                case BIOME_FOREST: density = 0.04; break;
-                case BIOME_MOUNTAINS: density = 0.005; break;
-                case BIOME_DEEP_DARK: density = 0.03; break;
-                case BIOME_PLAINS: density = 0.01; break;
-                case BIOME_BEACH: density = 0.003; break;
+                case BIOME_FOREST: density = 0.020 + grove * 0.012; break;
+                case BIOME_MOUNTAINS: density = 0.0035; break;
+                case BIOME_DEEP_DARK: density = 0.018 + grove * 0.006; break;
+                case BIOME_PLAINS: density = grove > 0.58 ? 0.0065 : 0.0018; break;
+                case BIOME_BEACH: density = 0.0018; break;
                 default: density = 0;
             }
             if(r < density) {
                 const h = getTerrainHeight(wx, wz, biome);
                 if(h > WATER_LEVEL && h < CHUNK_H - 10) {
                     const surface = getBlock(wx, h, wz);
-                    if(surface !== AIR && surface !== WATER && getBlock(wx, h+1, wz) === AIR) {
+                    let clear = surface !== AIR && surface !== WATER;
+                    const clearance = biome === BIOME_BEACH ? 2 : 3;
+                    for(let dz=-clearance; clear && dz<=clearance; dz++) {
+                        for(let dx=-clearance; clear && dx<=clearance; dx++) {
+                            if(dx*dx+dz*dz > clearance*clearance+1) continue;
+                            for(let y=h+1; y<=Math.min(CHUNK_H-1,h+9); y++) {
+                                if(getBlock(wx+dx,y,wz+dz)!==AIR) { clear=false; break; }
+                            }
+                        }
+                    }
+                    if(clear) {
                         placeTree(wx, wz, h, biome);
                     }
                 }
@@ -659,6 +707,13 @@ function getSideDropDepth(chunk, cx, cz, lx, ly, lz, nx, nz, maxDepth) {
     return depth;
 }
 
+const STONE_TILE_VARIANTS = new Uint8Array([0,40,41,42]);
+const DIRT_TILE_VARIANTS = new Uint8Array([1,43,44,45]);
+const GRASS_TOP_TILE_VARIANTS = new Uint8Array([2,46,47,48]);
+const GRASS_SIDE_TILE_VARIANTS = new Uint8Array([3,49,50,51]);
+const LEAF_TILE_VARIANTS = new Uint8Array([8,36,37,38]);
+const GUMDROP_TILE_VARIANTS = new Uint8Array([35,52,53,54]);
+
 function getFaceTileIndex(block, face, chunk, cx, cz, lx, ly, lz) {
     const tiles = BLOCK_TILES[block];
     let tileIdx = tiles[face.tileType];
@@ -670,13 +725,13 @@ function getFaceTileIndex(block, face, chunk, cx, cz, lx, ly, lz) {
 
     const wx = cx * CHUNK_W + lx, wz = cz * CHUNK_D + lz;
     const variant = Math.floor(hash2D(wx * 17 + ly * 31 + block * 101, wz * 29 + face.tileType * 43) * 4);
-    if(block === STONE) tileIdx = [0,40,41,42][variant];
-    else if(block === DIRT) tileIdx = [1,43,44,45][variant];
-    else if(block === GRASS && face.tileType === TILE_TOP) tileIdx = [2,46,47,48][variant];
-    else if(block === GRASS && face.tileType === TILE_SIDE) tileIdx = [3,49,50,51][variant];
-    else if(block === GRASS && face.tileType === TILE_BOTTOM) tileIdx = [1,43,44,45][variant];
-    else if(block === LEAVES) tileIdx = [8,36,37,38][variant];
-    else if(block === LOLLIPOP_TOP) tileIdx = [35,52,53,54][variant];
+    if(block === STONE) tileIdx = STONE_TILE_VARIANTS[variant];
+    else if(block === DIRT) tileIdx = DIRT_TILE_VARIANTS[variant];
+    else if(block === GRASS && face.tileType === TILE_TOP) tileIdx = GRASS_TOP_TILE_VARIANTS[variant];
+    else if(block === GRASS && face.tileType === TILE_SIDE) tileIdx = GRASS_SIDE_TILE_VARIANTS[variant];
+    else if(block === GRASS && face.tileType === TILE_BOTTOM) tileIdx = DIRT_TILE_VARIANTS[variant];
+    else if(block === LEAVES) tileIdx = LEAF_TILE_VARIANTS[variant];
+    else if(block === LOLLIPOP_TOP) tileIdx = GUMDROP_TILE_VARIANTS[variant];
 
     if(face.tileType !== TILE_SIDE || face.ny !== 0) return tileIdx;
     if(block !== GRASS && block !== DARK_GRASS && block !== SNOW) return tileIdx;

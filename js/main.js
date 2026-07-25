@@ -32,7 +32,9 @@ function prepareFreshSpawn(spawn) {
     const markerY=getTerrainHeight(markerX,markerZ,getBiome(markerX,markerZ));
     for(let y=1;y<=3;y++) setSpawnFeatureBlock(markerX,markerY+y,markerZ,CANDY_CANE_PILLAR);
     setSpawnFeatureBlock(markerX,markerY+4,markerZ,FROSTING_WHITE);
-    const treeX=spawn.bestX+10,treeZ=spawn.bestZ+2;
+    // Keep the curated landmark outside the first-view clearing so a new
+    // explorer sees a readable horizon instead of spawning beneath a canopy.
+    const treeX=spawn.bestX+14,treeZ=spawn.bestZ+9;
     const treeBiome=getBiome(treeX,treeZ),treeY=getTerrainHeight(treeX,treeZ,treeBiome);
     if(treeY>WATER_LEVEL&&getBlock(treeX,treeY+1,treeZ)===AIR){placeTree(treeX,treeZ,treeY,treeBiome===BIOME_BEACH?BIOME_PLAINS:treeBiome);for(let y=treeY+1;y<Math.min(CHUNK_H,treeY+13);y++)for(let z=treeZ-4;z<=treeZ+4;z++)for(let x=treeX-4;x<=treeX+4;x++){const block=getBlock(x,y,z);if(block!==AIR){game.modifiedBlocks.set(blockEditKey(x,y,z),block);indexBlockEdit(x,y,z,block);}}}
     carveSpawnCaveEntrance(spawn.bestX-11,spawn.bestZ-5);
@@ -116,7 +118,7 @@ async function loadWorld() {
     loadText.textContent = 'Building candy houses...';
     loadbar.style.width = '61%';
     await new Promise(r => setTimeout(r, 10));
-    buildVillagerHouses();
+    buildVillagerHouses(spawn.bestX, spawn.bestZ);
     loadbar.style.width = '63%';
     await new Promise(r => setTimeout(r, 10));
 
