@@ -32,10 +32,37 @@ function prepareFreshSpawn(spawn) {
     const markerY=getTerrainHeight(markerX,markerZ,getBiome(markerX,markerZ));
     for(let y=1;y<=3;y++) setSpawnFeatureBlock(markerX,markerY+y,markerZ,CANDY_CANE_PILLAR);
     setSpawnFeatureBlock(markerX,markerY+4,markerZ,FROSTING_WHITE);
-    const treeX=spawn.bestX+10,treeZ=spawn.bestZ+2;
+    // Keep the curated landmark outside the first-view clearing so a new
+    // explorer sees a readable horizon instead of spawning beneath a canopy.
+    const treeX=spawn.bestX+14,treeZ=spawn.bestZ+9;
     const treeBiome=getBiome(treeX,treeZ),treeY=getTerrainHeight(treeX,treeZ,treeBiome);
     if(treeY>WATER_LEVEL&&getBlock(treeX,treeY+1,treeZ)===AIR){placeTree(treeX,treeZ,treeY,treeBiome===BIOME_BEACH?BIOME_PLAINS:treeBiome);for(let y=treeY+1;y<Math.min(CHUNK_H,treeY+13);y++)for(let z=treeZ-4;z<=treeZ+4;z++)for(let x=treeX-4;x<=treeX+4;x++){const block=getBlock(x,y,z);if(block!==AIR){game.modifiedBlocks.set(blockEditKey(x,y,z),block);indexBlockEdit(x,y,z,block);}}}
     carveSpawnCaveEntrance(spawn.bestX-11,spawn.bestZ-5);
+}
+
+function findFreshSpawnViewYaw(spawn) {
+    const baseGround = spawn.spawnY - 1;
+    let bestAngle = 0, bestScore = -Infinity;
+    for(let index=0; index<16; index++) {
+        const angle = index / 16 * Math.PI * 2;
+        const dx = Math.cos(angle), dz = Math.sin(angle);
+        let score = dx * 8; // Gently favor the marker side of the curated clearing.
+        for(let distance=3; distance<=20; distance+=2) {
+            const x = Math.floor(spawn.bestX + 0.5 + dx * distance);
+            const z = Math.floor(spawn.bestZ + 0.5 + dz * distance);
+            const ground = getHighestSolidY(x,z);
+            const rise = Math.max(0,ground-baseGround);
+            const eyeY = Math.floor(spawn.spawnY + 1.4);
+            const openEye = getBlock(x,eyeY,z)===AIR;
+            const openHead = getBlock(x,eyeY+1,z)===AIR;
+            score += openEye&&openHead ? 5 : -14;
+            score -= rise * 2.8;
+            if(getBlock(x,ground,z)===WATER)score-=5;
+        }
+        if(score>bestScore){bestScore=score;bestAngle=angle;}
+    }
+    // Player look direction is (-sin(yaw), -cos(yaw)).
+    return Math.atan2(-Math.cos(bestAngle),-Math.sin(bestAngle));
 }
 
 function carveSpawnCaveEntrance(startX,startZ) {
@@ -116,7 +143,7 @@ async function loadWorld() {
     loadText.textContent = 'Building candy houses...';
     loadbar.style.width = '61%';
     await new Promise(r => setTimeout(r, 10));
-    buildVillagerHouses();
+    buildVillagerHouses(spawn.bestX, spawn.bestZ);
     loadbar.style.width = '63%';
     await new Promise(r => setTimeout(r, 10));
 
@@ -160,7 +187,13 @@ async function loadWorld() {
     game.player.y = spawn.spawnY;
     game.player.vy = 0;
     game.player.onGround = false;
-    if(!existingSave) game.spawnPoint={x:spawn.bestX+.5,y:spawn.spawnY,z:spawn.bestZ+.5};
+    if(!existingSave) {
+        game.spawnPoint={x:spawn.bestX+.5,y:spawn.spawnY,z:spawn.bestZ+.5};
+        game.player.yaw=findFreshSpawnViewYaw(spawn);
+        game.player.pitch=-0.06;
+        game.dayTime=DAY_CYCLE_LENGTH*.31;
+        updateDayNight(0);
+    }
 
     // Init game.inventory and HUD
     loadText.textContent = 'Packing your candy basket...';

@@ -11,6 +11,22 @@ const ANIMAL_MOB_TYPES = new Set([MOB_PIG, MOB_COW, MOB_SHEEP, MOB_CHICKEN, MOB_
 // mobs and MAX_MOBS are now game.mobs and game.MAX_MOBS (initialized in state.js)
 let mobVAO = null;
 let mobVBO = null;
+let mobShadowVAO = null;
+let mobShadowVBO = null;
+let mobShadowCapacity = 0;
+let mobShadowData = new Float32Array(0);
+const mobShadowGroundYs = [];
+const MOB_SHADOW_RING = new Float32Array([
+    1, 0,
+    0.70710678, 0.70710678,
+    0, 1,
+    -0.70710678, 0.70710678,
+    -1, 0,
+    -0.70710678, -0.70710678,
+    0, -1,
+    0.70710678, -0.70710678,
+    1, 0
+]);
 
 const MOB_FACE_DEFS = [
     { nIdx: 0, corners: [[0,0,0],[0,1,0],[0,1,1],[0,0,1]] },
@@ -55,7 +71,7 @@ const COL_SNOW = colorRgb('#FFF8FB');
 const COL_LIGHT_PINK = colorRgb('#FFB6C1');
 const COL_TAN = colorRgb('#DEB887');
 const COL_DARK_PLUM = colorRgb('#6B1640');
-const COL_LAVENDER = colorRgb('#FFF0F5');
+const COL_LAVENDER = colorRgb('#D8CAE4');
 const COL_MAGENTA = colorRgb('#C71585');
 const COL_GOLD = colorRgb('#FFD700');
 const COL_ROSE = colorRgb('#E8B4C8');
@@ -66,6 +82,13 @@ const COL_EYE = colorRgb('#1F140F');
 const COL_CREAM = colorRgb('#FFF8E7');
 const COL_WHITE = colorRgb('#FFFFFF');
 const COL_RED = colorRgb('#E03030');
+const COL_CARAMEL = colorRgb('#B97A48');
+const COL_COOKIE = colorRgb('#8A5739');
+const COL_MINT = colorRgb('#74C7A1');
+const COL_SKY = colorRgb('#6EB9D2');
+const COL_STRAWBERRY = colorRgb('#D9788D');
+const COL_RASPBERRY_ROBE = colorRgb('#B55776');
+const COL_GINGER = colorRgb('#B86E43');
 
 // Simple per-mob color jitter using the 0-1 variant for visual variety without new assets
 function jitterColor(col, v, amt = 0.07) {
@@ -82,10 +105,9 @@ function isAnimalMob(type) {
 }
 
 function getMobRenderSize(mob) {
-    if(mob.type === MOB_WARDEN) return mob.baby ? 0.8 : 1.5;
-    let size = mob.baby ? 0.5 : 0.8;
-    if(isAnimalMob(mob.type)) size *= 3;
-    return size;
+    const adultSizes = [1.45, 1.62, 1.48, 0.96, 1.38, 1.68, 1.65, 1.65, 1.65];
+    const adult = adultSizes[mob.type] || 1.45;
+    return mob.baby ? adult * 0.56 : adult;
 }
 
 // pushMobPart: local-space cuboid relative to mob position, rotated by mob.yaw (+ optional headYaw for head parts).
@@ -108,7 +130,10 @@ function pushMobPart(mob, lx0, ly0, lz0, lx1, ly1, lz1, color, headYawOffset = 0
     ]);
 
     ensureMobCapacity(6 * 6 * 7);
-    const r = color[0], g = color[1], b = color[2];
+    const hurt = Math.max(0, Math.min(1, (mob.hurtTime || 0) * 4));
+    const r = color[0] + (1 - color[0]) * hurt * 0.72;
+    const g = color[1] * (1 - hurt * 0.68);
+    const b = color[2] * (1 - hurt * 0.54);
     for (let f = 0; f < 6; f++) {
         const face = MOB_FACE_DEFS[f];
         const n = face.nIdx;
@@ -294,8 +319,10 @@ function appendPigDetails(mob) {
     const wag = Math.sin(t * 4.8 + 1.2) * 0.08 * s;
     pushMobPart(mob, -bodyHalfL - 0.23 * s, bodyY0 + bodyH * 0.35, -0.07 * s + wag, -bodyHalfL - 0.13 * s, bodyY0 + bodyH * 0.55, -0.02 * s + wag, COL_HOT_PINK);
     pushMobPart(mob, -bodyHalfL - 0.31 * s, bodyY0 + bodyH * 0.49, 0.02 * s + wag, -bodyHalfL - 0.20 * s, bodyY0 + bodyH * 0.67, 0.08 * s + wag, COL_HOT_PINK);
-    pushMobPart(mob, bodyHalfL + headL * 0.12, bodyY0 + headH * 0.70, -headW * 1.05, bodyHalfL + headL * 0.34, bodyY0 + headH * 0.94, -headW * 0.48, COL_BROWN, headYawOff);
-    pushMobPart(mob, bodyHalfL + headL * 0.12, bodyY0 + headH * 0.70,  headW * 0.48, bodyHalfL + headL * 0.34, bodyY0 + headH * 0.94,  headW * 1.05, COL_BROWN, headYawOff);
+    pushMobPart(mob, bodyHalfL + headL * 0.12, bodyY0 + headH * 0.70, -headW * 1.05, bodyHalfL + headL * 0.34, bodyY0 + headH * 0.94, -headW * 0.48, COL_DARK_PLUM, headYawOff);
+    pushMobPart(mob, bodyHalfL + headL * 0.12, bodyY0 + headH * 0.70,  headW * 0.48, bodyHalfL + headL * 0.34, bodyY0 + headH * 0.94,  headW * 1.05, COL_DARK_PLUM, headYawOff);
+    const patchY = bodyY0 + bodyH * (0.46 + variantSeed(mob, 14) * 0.18);
+    pushMobPatch(mob, -bodyHalfL * 0.36, patchY, -0.205*s, bodyHalfL * 0.18, patchY + 0.12*s, -0.17*s, COL_ROSE);
 }
 
 function appendCowDetails(mob) {
@@ -304,9 +331,9 @@ function appendCowDetails(mob) {
     pushMobPart(mob, bodyHalfL + headL * 0.55, bodyY0 + 0.02 * s, -headW * 0.58, bodyHalfL + headL + 0.15 * s, bodyY0 + headH * 0.45, headW * 0.58, COL_LIGHT_PINK, headYawOff);
     const spots = [
         [-0.52, -1.04, 0.18, COL_DARK_PLUM],
-        [-0.08,  1.01, 0.16, COL_CHOCOLATE],
+        [-0.08,  1.01, 0.16, COL_CREAM],
         [ 0.28, -1.03, 0.14, COL_DARK_PLUM],
-        [ 0.58,  1.02, 0.13, COL_CHOCOLATE]
+        [ 0.58,  1.02, 0.13, COL_CREAM]
     ];
     for (const [px, side, sz, col] of spots) {
         const y = bodyY0 + bodyH * (0.42 + variantSeed(mob, px * 10) * 0.25);
@@ -438,6 +465,13 @@ function appendVillagerMob(mob, palette) {
     pushMobPart(mob, -0.09*s, 0.02*s,  0.015*s, 0.03*s, 0.27*s,  0.085*s, palette.legs);
     pushMobPart(mob, -0.11*s, 0.0, -0.105*s, 0.05*s, 0.04*s, -0.015*s, COL_DARK_PLUM);
     pushMobPart(mob, -0.11*s, 0.0,  0.015*s, 0.05*s, 0.04*s,  0.105*s, COL_DARK_PLUM);
+    const professionAccent = mob.profession === 'baker' ? COL_CREAM :
+        mob.profession === 'builder' ? COL_GOLD :
+        mob.profession === 'gardener' ? COL_MINT : COL_SKY;
+    pushMobPatch(mob, 0.158*s, 0.34*s, -0.095*s, 0.184*s, 0.47*s, 0.095*s, professionAccent);
+    pushMobPatch(mob, 0.145*s, 0.48*s, -0.12*s, 0.18*s, 0.53*s, 0.12*s, COL_DARK_WINE);
+    pushMobPart(mob, 0.08*s + swing, 0.30*s, -0.24*s, 0.16*s + swing, 0.38*s, 0.02*s, palette.arms);
+    pushMobPart(mob, 0.08*s - swing, 0.30*s, -0.02*s, 0.16*s - swing, 0.38*s, 0.24*s, palette.arms);
     if (mob.type === MOB_CANDY_VILLAGER) {
         appendCandyVillagerDetails(mob, s, bob, swing);
     } else if (mob.type === MOB_GINGER_VILLAGER) {
@@ -497,22 +531,22 @@ function appendWardenMob(mob) {
 function appendMobGeometry(mob) {
     switch(mob.type) {
         case MOB_PIG:
-            appendQuadrupedMob(mob, { body: COL_CHOCOLATE, belly: COL_BLUSH, head: COL_CHOCOLATE, snout: COL_HOT_PINK, legs: COL_BROWN, ear: COL_BROWN, tail: COL_HOT_PINK });
+            appendQuadrupedMob(mob, { body: COL_STRAWBERRY, belly: COL_BLUSH, head: COL_STRAWBERRY, snout: COL_HOT_PINK, legs: COL_DARK_PLUM, ear: COL_DARK_PLUM, tail: COL_HOT_PINK });
             appendPigDetails(mob);
             break;
         case MOB_COW:
-            appendQuadrupedMob(mob, { body: COL_SNOW, belly: COL_LIGHT_PINK, head: COL_SNOW, horn: COL_TAN, hornTip: COL_DARK_PLUM, legs: COL_DARK_PLUM, tail: COL_LIGHT_PINK, ear: COL_SNOW }, { bodyHalfL: 0.38, bodyHalfW: 0.2, bodyH: 0.4 });
+            appendQuadrupedMob(mob, { body: COL_CARAMEL, belly: COL_CREAM, head: COL_CARAMEL, horn: COL_TAN, hornTip: COL_DARK_PLUM, legs: COL_COOKIE, tail: COL_COOKIE, ear: COL_CARAMEL }, { bodyHalfL: 0.38, bodyHalfW: 0.2, bodyH: 0.4 });
             appendCowDetails(mob);
             break;
         case MOB_SHEEP:
-            appendQuadrupedMob(mob, { body: COL_LIGHT_PINK, head: COL_LAVENDER, legs: COL_LIGHT_PINK, wool: COL_CREAM, ear: COL_LAVENDER }, { bodyHalfL: 0.36, bodyHalfW: 0.2, bodyH: 0.42, headL: 0.22, legW: 0.06 });
+            appendQuadrupedMob(mob, { body: COL_ROSE, head: COL_DARK_PLUM, legs: COL_DARK_PLUM, wool: COL_CREAM, ear: COL_DARK_PLUM }, { bodyHalfL: 0.36, bodyHalfW: 0.2, bodyH: 0.42, headL: 0.22, legW: 0.06 });
             appendSheepDetails(mob);
             break;
         case MOB_CHICKEN:
             appendChickenMob(mob);
             break;
         case MOB_GOAT:
-            appendQuadrupedMob(mob, { body: COL_MAGENTA, head: COL_ROSE, horn: COL_DARK_WINE, hornTip: COL_DARK_WINE, legs: COL_MAGENTA, tail: COL_ROSE, ear: COL_ROSE }, { bodyHalfL: 0.34, bodyHalfW: 0.17, headL: 0.2, bodyH: 0.34 });
+            appendQuadrupedMob(mob, { body: COL_CARAMEL, head: COL_TAN, horn: COL_DARK_WINE, hornTip: COL_DARK_WINE, legs: COL_COOKIE, tail: COL_TAN, ear: COL_TAN }, { bodyHalfL: 0.34, bodyHalfW: 0.17, headL: 0.2, bodyH: 0.34 });
             appendGoatDetails(mob);
             break;
         case MOB_UNICORN:
@@ -520,10 +554,10 @@ function appendMobGeometry(mob) {
             appendUnicornDetails(mob);
             break;
         case MOB_CANDY_VILLAGER:
-            appendVillagerMob(mob, { body: COL_LIGHT_PINK, head: COL_LAVENDER, hat: COL_HOT_PINK, arms: COL_LIGHT_PINK, legs: COL_LIGHT_PINK });
+            appendVillagerMob(mob, { body: COL_RASPBERRY_ROBE, head: COL_CREAM, hat: COL_HOT_PINK, arms: COL_RASPBERRY_ROBE, legs: COL_DARK_PLUM });
             break;
         case MOB_GINGER_VILLAGER:
-            appendVillagerMob(mob, { body: COL_CHOCOLATE, head: COL_LAVENDER, hat: COL_BLUSH, arms: COL_CHOCOLATE, legs: COL_CHOCOLATE });
+            appendVillagerMob(mob, { body: COL_GINGER, head: COL_CARAMEL, hat: COL_CREAM, arms: COL_GINGER, legs: COL_COOKIE });
             break;
         case MOB_WARDEN:
             appendWardenMob(mob);
@@ -877,9 +911,11 @@ function placeVillagerHouse(vx, vy, vz, type) {
     setBlock(vx + 1, vy + 1, vz + 3, CRAFTING_TABLE);
 }
 
-function buildVillagerHouses() {
+function buildVillagerHouses(protectedX = game.spawnPoint.x, protectedZ = game.spawnPoint.z) {
     for (const mob of game.mobs) {
         if ((mob.type === MOB_CANDY_VILLAGER || mob.type === MOB_GINGER_VILLAGER) && !mob.baby && !mob.built) {
+            const spawnDx = mob.x - protectedX, spawnDz = mob.z - protectedZ;
+            if(spawnDx * spawnDx + spawnDz * spawnDz < 18 * 18) continue;
             const hx = Math.floor(mob.x) - 2;
             const hz = Math.floor(mob.z) - 2;
             const hy = findGround(hx + 2, hz + 2) - 1;
@@ -902,6 +938,11 @@ function updateMobs(dt) {
             if(mob.tamed) continue; // Never despawn tamed pets
             if(mob === game.tradeTarget) closeTradePanel();
             game.mobs.splice(i, 1);
+            continue;
+        }
+        if(mob.auditFrozen){
+            mob.vx=mob.vy=mob.vz=0;
+            mob.animTime=(mob.animTime||0)+dt*.35;
             continue;
         }
 
@@ -1119,6 +1160,7 @@ function isMobGeomDirty(mob) {
            Math.abs(mob.yaw - p.yaw) > GEOM_ANGLE_EPS ||
            Math.abs(mob.headYaw - p.headYaw) > GEOM_ANGLE_EPS ||
            Math.abs(mob.animTime - p.animTime) > GEOM_ANIM_EPS ||
+           Math.abs((mob.hurtTime || 0) - (p.hurtTime || 0)) > 0.04 ||
            mob.state !== p.state ||
            mob.baby !== p.baby;
 }
@@ -1128,11 +1170,84 @@ function saveMobGeomState(mob) {
         x: mob.x, y: mob.y, z: mob.z,
         yaw: mob.yaw, headYaw: mob.headYaw,
         animTime: mob.animTime, state: mob.state,
-        baby: mob.baby
+        baby: mob.baby, hurtTime: mob.hurtTime || 0
     };
 }
 
 // ====== MOB RENDERING ======
+function writeMobShadow(mob, scale, start, groundY) {
+    const size = getMobRenderSize(mob);
+    const radiusX = size * (mob.type === MOB_CHICKEN ? 0.22 : mob.type === MOB_WARDEN ? 0.34 : 0.42) * scale;
+    const radiusZ = size * (mob.type === MOB_CHICKEN ? 0.18 : mob.type === MOB_WARDEN ? 0.28 : 0.27) * scale;
+    const y = groundY + 0.016 + (scale < 0.8 ? 0.002 : 0);
+    const theta = Math.PI / 2 - (mob.yaw || 0);
+    const cosYaw = Math.cos(theta), sinYaw = Math.sin(theta);
+    let offset = start;
+    for(let i=0;i<8;i++) {
+        const ring0 = i * 2, ring1 = ring0 + 2;
+        const localX0 = MOB_SHADOW_RING[ring0] * radiusX, localZ0 = MOB_SHADOW_RING[ring0 + 1] * radiusZ;
+        const localX1 = MOB_SHADOW_RING[ring1] * radiusX, localZ1 = MOB_SHADOW_RING[ring1 + 1] * radiusZ;
+        mobShadowData[offset++] = mob.x;
+        mobShadowData[offset++] = y;
+        mobShadowData[offset++] = mob.z;
+        mobShadowData[offset++] = mob.x + localX0 * cosYaw - localZ0 * sinYaw;
+        mobShadowData[offset++] = y;
+        mobShadowData[offset++] = mob.z + localX0 * sinYaw + localZ0 * cosYaw;
+        mobShadowData[offset++] = mob.x + localX1 * cosYaw - localZ1 * sinYaw;
+        mobShadowData[offset++] = y;
+        mobShadowData[offset++] = mob.z + localX1 * sinYaw + localZ1 * cosYaw;
+    }
+    return offset;
+}
+
+function renderMobShadows(vp, visible) {
+    const vertsPerLayer = visible.length * 24;
+    const floatsNeeded = vertsPerLayer * 2 * 3;
+    if(floatsNeeded > mobShadowCapacity) {
+        mobShadowCapacity = Math.max(floatsNeeded, mobShadowCapacity * 2, 576);
+        mobShadowData = new Float32Array(mobShadowCapacity);
+    }
+    let offset = 0;
+    mobShadowGroundYs.length = visible.length;
+    for(let i = 0; i < visible.length; i++) {
+        const mob = visible[i];
+        const groundY = findGround(Math.floor(mob.x), Math.floor(mob.z));
+        mobShadowGroundYs[i] = groundY;
+        offset = writeMobShadow(mob, 1, offset, groundY);
+    }
+    const innerStart = offset;
+    for(let i = 0; i < visible.length; i++) {
+        offset = writeMobShadow(visible[i], 0.62, offset, mobShadowGroundYs[i]);
+    }
+
+    if(!mobShadowVAO) {
+        mobShadowVAO = game.gl.createVertexArray();
+        mobShadowVBO = game.gl.createBuffer();
+        game.gl.bindVertexArray(mobShadowVAO);
+        game.gl.bindBuffer(game.gl.ARRAY_BUFFER, mobShadowVBO);
+        game.gl.enableVertexAttribArray(lAPos);
+        game.gl.vertexAttribPointer(lAPos, 3, game.gl.FLOAT, false, 12, 0);
+    } else {
+        game.gl.bindVertexArray(mobShadowVAO);
+        game.gl.bindBuffer(game.gl.ARRAY_BUFFER, mobShadowVBO);
+    }
+    game.gl.bufferData(game.gl.ARRAY_BUFFER, mobShadowData.subarray(0, offset), game.gl.DYNAMIC_DRAW);
+    game.gl.useProgram(game.lineProgram);
+    game.gl.uniformMatrix4fv(lUni.uVP, false, vp);
+    game.gl.enable(game.gl.BLEND);
+    game.gl.blendFunc(game.gl.SRC_ALPHA, game.gl.ONE_MINUS_SRC_ALPHA);
+    game.gl.depthMask(false);
+    game.gl.disable(game.gl.CULL_FACE);
+    game.gl.uniform4f(lUni.uColor, 0.055, 0.035, 0.065, 0.15 + game.daylight * 0.05);
+    game.gl.drawArrays(game.gl.TRIANGLES, 0, vertsPerLayer);
+    game.gl.uniform4f(lUni.uColor, 0.035, 0.022, 0.04, 0.20 + game.daylight * 0.07);
+    game.gl.drawArrays(game.gl.TRIANGLES, innerStart / 3, vertsPerLayer);
+    game.gl.depthMask(true);
+    game.gl.disable(game.gl.BLEND);
+    game.gl.enable(game.gl.CULL_FACE);
+    game.gl.bindVertexArray(null);
+}
+
 function renderMobs(vp) {
     if (game.mobs.length === 0) return;
 
@@ -1150,6 +1265,7 @@ function renderMobs(vp) {
     }
 
     if (visible.length === 0) return;
+    renderMobShadows(vp, visible);
 
     // Check if the set of visible mobs changed since last frame
     const frameKey = visible.map(m => m._mobId).join(',');
