@@ -10,7 +10,66 @@ async function readActiveWorldRaw(){return localStorage.getItem(SAVE_KEY)||await
 
 function initializeWorldSlotPicker(){
     const picker=document.getElementById('world-slot');picker.value=ACTIVE_WORLD_SLOT;
-    if(EVIDENCE_SLOT){picker.disabled=true;refreshWorldSlotSummary();const controls=document.getElementById('audit-controls');controls.hidden=false;const status=document.getElementById('audit-status'),markScenario=name=>{document.documentElement.dataset.auditScenario=name;document.documentElement.removeAttribute('data-frame-stats');status.textContent='Audit scenario: '+name+'. Collecting settled frame samples.';};document.getElementById('audit-travel').addEventListener('click',()=>{if(!game.worldLoaded)return;const x=Math.floor(game.player.x),y=Math.max(1,Math.floor(game.player.y)-1),z=Math.floor(game.player.z);game.auditTravel={origin:{x:game.player.x,y:game.player.y,z:game.player.z},marker:{x,y,z},original:getBlock(x,y,z)};setBlock(x,y,z,FROSTING_PINK);game.player.x=Math.min(WORLD_W-16,game.player.x+1024);game.player.z=Math.min(WORLD_D-16,game.player.z+16);game.player.y=CHUNK_H-2;game.flyMode=false;game.player.vx=game.player.vy=game.player.vz=0;status.textContent='Travelled 1,024 blocks; streaming destination.';document.documentElement.dataset.travelAudit='outbound';});document.getElementById('audit-return').addEventListener('click',()=>{if(!game.auditTravel)return;Object.assign(game.player,game.auditTravel.origin,{vx:0,vy:0,vz:0});status.textContent='Returned; waiting for marker chunk.';document.documentElement.dataset.travelAudit='returned';});document.getElementById('audit-weather').addEventListener('click',()=>{if(!game.worldLoaded)return;game.weather.type=WEATHER_TYPES.CANDY_STORM;game.weather.intensity=1;game.weather.auditForced=true;markScenario('heavy-weather');});document.getElementById('audit-cave').addEventListener('click',()=>{if(!game.worldLoaded)return;const x=Math.floor(game.player.x),z=Math.floor(game.player.z),y=12;for(let dz=-4;dz<=4;dz++)for(let dx=-4;dx<=4;dx++)for(let dy=-2;dy<=4;dy++)setBlock(x+dx,y+dy,z+dz,Math.abs(dx)===4||Math.abs(dz)===4||dy===-2||dy===4?DARK_STONE:AIR);setBlock(x+3,y,z,LOLLIPOP_LAMP);game.player.x=x+.5;game.player.y=y;game.player.z=z+.5;game.player.vx=game.player.vy=game.player.vz=0;markScenario('cave-lighting');});document.getElementById('audit-utilities').addEventListener('click',()=>{if(!game.worldLoaded)return;const px=Math.floor(game.player.x),pz=Math.floor(game.player.z),ground=findGround(px,pz);game.player.y=ground;game.player.yaw=0;game.player.pitch=-.08;const blocks=[WAFER_SLAB,WAFER_STAIRS,CANDY_FENCE,WAFER_DOOR,WAFER_LADDER,CANDY_SIGN,MARSHMALLOW_BED,FROSTING_PLATE,JELLY_WIRE];for(let i=0;i<blocks.length;i++){const x=px-4+i,z=pz-5,y=Math.floor(findGround(x,z));setBlock(x,y,z,blocks[i]);initializePlacedBlockState(x,y,z,blocks[i]);const state=getBlockState(x,y,z,true);state.facing=i%4;if(blocks[i]===CANDY_SIGN)state.text='Shapes';}updateFenceConnectionsAround(px-2,Math.floor(findGround(px-2,pz-5)),pz-5);markScenario('utility-shapes');});document.getElementById('audit-systems').addEventListener('click',()=>{markScenario('gameplay-systems');runGameplayAcceptanceAudit(status);});document.getElementById('audit-density').addEventListener('click',()=>{if(!game.worldLoaded)return;game.player.y=findGround(Math.floor(game.player.x),Math.floor(game.player.z));game.player.vx=game.player.vy=game.player.vz=0;game.weather.auditForced=false;game.weather.type=WEATHER_TYPES.CLEAR;game.weather.intensity=0;game.mobs.length=0;game.itemDrops.length=0;for(let i=0;i<game.MAX_MOBS;i++){const angle=i/game.MAX_MOBS*Math.PI*2,radius=7+(i%5)*1.7,x=Math.floor(game.player.x+Math.cos(angle)*radius),z=Math.floor(game.player.z+Math.sin(angle)*radius),y=findGround(x,z);spawnMob(i%9,x+.5,y,z+.5,false);}for(let i=0;i<MAX_ITEM_DROPS;i++){const angle=i/MAX_ITEM_DROPS*Math.PI*2,radius=4+(i%12)*.45;spawnItemDrop(1+i%32,1,game.player.x+Math.cos(angle)*radius,game.player.y+1+(i%5)*.15,game.player.z+Math.sin(angle)*radius,{x:0,y:0,z:0});}document.documentElement.dataset.auditPopulation=[game.mobs.length,game.itemDrops.length].join(',');markScenario('80-mobs-192-drops');});document.getElementById('audit-corrupt-save').addEventListener('click',async()=>{game.paused=true;clearTimeout(saveTimer);saveDirty=false;const ok=await CandyDB.corruptActiveForAudit(SAVE_KEY);status.textContent=ok?'Active checkpoint interrupted; reload to verify recovery.':'No checkpoint available.';document.documentElement.dataset.saveAudit=ok?'corrupted':'unavailable';});return;}
+    if(EVIDENCE_SLOT){
+        picker.disabled=true;
+        refreshWorldSlotSummary();
+        const controls=document.getElementById('audit-controls');
+        controls.hidden=false;
+        const status=document.getElementById('audit-status');
+        const markScenario=name=>{
+            document.documentElement.dataset.auditScenario=name;
+            document.documentElement.removeAttribute('data-frame-stats');
+            status.textContent='Audit scenario: '+name+'. Collecting settled frame samples.';
+        };
+        document.getElementById('audit-travel').addEventListener('click',()=>{
+            if(!game.worldLoaded)return;
+            const x=Math.floor(game.player.x),y=Math.max(1,Math.floor(game.player.y)-1),z=Math.floor(game.player.z);
+            game.auditTravel={origin:{x:game.player.x,y:game.player.y,z:game.player.z},marker:{x,y,z},original:getBlock(x,y,z)};
+            setBlock(x,y,z,FROSTING_PINK);
+            game.player.x=Math.min(WORLD_W-16,game.player.x+1024);
+            game.player.z=Math.min(WORLD_D-16,game.player.z+16);
+            game.player.y=CHUNK_H-2;
+            game.flyMode=false;
+            game.player.vx=game.player.vy=game.player.vz=0;
+            status.textContent='Travelled 1,024 blocks; streaming destination.';
+            document.documentElement.dataset.travelAudit='outbound';
+        });
+        document.getElementById('audit-return').addEventListener('click',()=>{
+            if(!game.auditTravel)return;
+            Object.assign(game.player,game.auditTravel.origin,{vx:0,vy:0,vz:0});
+            status.textContent='Returned; waiting for marker chunk.';
+            document.documentElement.dataset.travelAudit='returned';
+        });
+        document.getElementById('audit-weather').addEventListener('click',()=>{
+            if(!game.worldLoaded)return;
+            game.weather.type=WEATHER_TYPES.CANDY_STORM;
+            game.weather.intensity=1;
+            game.weather.auditForced=true;
+            markScenario('heavy-weather');
+        });
+        document.getElementById('audit-cave').addEventListener('click',()=>{
+            if(!game.worldLoaded)return;
+            const x=Math.floor(game.player.x),z=Math.floor(game.player.z),y=12;
+            for(let dz=-4;dz<=4;dz++)for(let dx=-4;dx<=4;dx++)for(let dy=-2;dy<=4;dy++)setBlock(x+dx,y+dy,z+dz,Math.abs(dx)===4||Math.abs(dz)===4||dy===-2||dy===4?DARK_STONE:AIR);
+            setBlock(x,y,z-3,LOLLIPOP_LAMP);
+            game.player.x=x+.5;
+            game.player.y=y;
+            game.player.z=z+.5;
+            game.player.yaw=0;
+            game.player.pitch=0;
+            game.player.vx=game.player.vy=game.player.vz=0;
+            markScenario('cave-lighting');
+        });
+        document.getElementById('audit-corrupt-save').addEventListener('click',async()=>{
+            game.paused=true;
+            clearTimeout(saveTimer);
+            saveDirty=false;
+            const ok=await CandyDB.corruptActiveForAudit(SAVE_KEY);
+            status.textContent=ok?'Active checkpoint interrupted; reload to verify recovery.':'No checkpoint available.';
+            document.documentElement.dataset.saveAudit=ok?'corrupted':'unavailable';
+        });
+        return;
+    }
     picker.addEventListener('change',()=>{selectWorldSlot(picker.value);refreshWorldSlotSummary();});
     document.getElementById('delete-world').addEventListener('click',async()=>{
         if(!hasValidLocalSave()&&!await CandyDB.read(SAVE_KEY))return;

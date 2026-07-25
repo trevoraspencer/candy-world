@@ -17,6 +17,10 @@ const renderCenter = [0, 0, 0];
 const renderUp = [0, 1, 0];
 const viewMatrix = new Float32Array(16);
 const vpMatrix = new Float32Array(16);
+const CLOUD_LAYERS = new Float32Array([
+    0, 0.0026, 0.58,
+    9, 0.0015, 0.16
+]);
 
 function render(now) {
     requestAnimationFrame(render);
@@ -154,10 +158,21 @@ function render(now) {
     game.gl.disable(game.gl.DEPTH_TEST);
     game.gl.disable(game.gl.CULL_FACE);
     game.gl.useProgram(skyProgram);
-    game.gl.uniform3f(skyUni.uTop, game.skyR * 0.58, game.skyG * 0.62, game.skyB * 0.82);
+    const stormIntensity = game.weather.type === WEATHER_TYPES.CANDY_STORM ? game.weather.intensity : 0;
+    const stormSky = 1 - stormIntensity * 0.40;
+    game.gl.uniform3f(
+        skyUni.uTop,
+        game.skyR * 0.76 * stormSky,
+        game.skyG * 0.82 * stormSky,
+        game.skyB * 0.96 * (1 - stormIntensity * 0.28)
+    );
     game.gl.uniform3f(skyUni.uHorizon, game.fogR, game.fogG, game.fogB);
     game.gl.uniform1f(skyUni.uDayT, game.dayTime / DAY_CYCLE_LENGTH);
     game.gl.uniform1f(skyUni.uDaylight, game.daylight);
+    game.gl.uniform3f(skyUni.uSunDir, game.sunDirection[0], game.sunDirection[1], game.sunDirection[2]);
+    game.gl.uniform1f(skyUni.uYaw, game.player.yaw);
+    game.gl.uniform1f(skyUni.uPitch, game.player.pitch);
+    game.gl.uniform1f(skyUni.uAspect, game.canvas.width / game.canvas.height);
     game.gl.bindVertexArray(skyVAO);
     game.gl.drawArrays(game.gl.TRIANGLES, 0, 3);
     game.gl.enable(game.gl.DEPTH_TEST);
@@ -228,12 +243,25 @@ function render(now) {
     game.gl.activeTexture(game.gl.TEXTURE0);
     game.gl.bindTexture(game.gl.TEXTURE_2D, cloudTexture);
     game.gl.uniform1i(cUni.uTex, 0);
+    game.gl.uniform2f(cUni.uCenter, camX, camZ);
+    const cloudDayMix=Math.max(0,Math.min(1,(game.daylight-.35)/.65));
+    const cloudLight=.22+cloudDayMix*.78;
+    let cloudTintR = cloudLight*(.82+game.skyR*.18);
+    let cloudTintG = cloudLight*(.84+game.skyG*.16);
+    let cloudTintB = cloudLight*(.88+game.skyB*.12);
+    if(game.weather.type === WEATHER_TYPES.CANDY_STORM) {
+        cloudTintR *= 0.58; cloudTintG *= 0.49; cloudTintB *= 0.62;
+    } else if(game.weather.type === WEATHER_TYPES.SHERBET_MIST) {
+        cloudTintG *= 0.86; cloudTintB *= 0.92;
+    }
+    game.gl.uniform3f(cUni.uTint, cloudTintR, cloudTintG, cloudTintB);
     game.gl.bindVertexArray(cloudVAO);
-    const cloudLayers = [[0,0.003,0.55],[6,0.0018,0.36],[-5,0.0045,0.24]];
-    for(const layer of cloudLayers) {
-        game.gl.uniform2f(cUni.uOffset, game.gameTime * layer[1], layer[0] * 0.017);
-        game.gl.uniform1f(cUni.uHeight, layer[0]);
-        game.gl.uniform1f(cUni.uAlpha, layer[2] * (1 - game.weather.intensity * 0.2));
+    for(let i = 0; i < CLOUD_LAYERS.length; i += 3) {
+        const height = CLOUD_LAYERS[i];
+        game.gl.uniform2f(cUni.uOffset, game.gameTime * CLOUD_LAYERS[i + 1] + camX / 50, height * 0.017 + camZ / 50);
+        game.gl.uniform1f(cUni.uHeight, height);
+        const nightTransparency=.68+cloudDayMix*.32;
+        game.gl.uniform1f(cUni.uAlpha, Math.min(0.82, CLOUD_LAYERS[i + 2] * nightTransparency * (1 + stormIntensity * 0.34)));
         game.gl.drawArrays(game.gl.TRIANGLES, 0, 6);
     }
 
