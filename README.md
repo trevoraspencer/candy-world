@@ -1,7 +1,8 @@
 # Sweet, Sweet World
 
 A candy-themed voxel sandbox built in vanilla HTML/CSS/JavaScript and WebGL2.
-No build step, no dependencies, fully offline — just open the file and play.
+No build step, no runtime dependencies, and fully offline-capable — open the
+file locally or [play the hosted version](https://candy-world.vemo.org/).
 
 ![Tech: vanilla JS](https://img.shields.io/badge/tech-vanilla%20JS-f7df1e)
 ![Renderer: WebGL2](https://img.shields.io/badge/renderer-WebGL2-990000)
@@ -10,9 +11,11 @@ No build step, no dependencies, fully offline — just open the file and play.
 ## Features
 
 - 2048×64×2048 seeded voxel world streamed in 16×16 chunks by two Web Workers
-- Five candy ecologies, scheduled weather, caves, underground Deep Dark, geodes, and wafer mines
+- Five candy ecologies, scheduled weather, caves, underground Deep Dark,
+  geodes, and wafer mines
 - Four deterministic structure families with persistent contained treasure
-- DPR-aware WebGL2 rendering with scalable quality, block/sky light, transparent passes, and partial block geometry
+- DPR-aware WebGL2 rendering with scalable quality, block/sky light,
+  transparent passes, and partial block geometry
 - Mining, placing, crafting, and a 36-slot inventory with hotbar
 - Mobs (pigs, cows, sheep, chickens, goats, unicorns, the warden)
   with separation/avoidance behavior and warden flee mechanics,
@@ -23,14 +26,21 @@ No build step, no dependencies, fully offline — just open the file and play.
   non-depleting inventory, and an explicit world-creation rule
 - Six-branch Quest Book with dependency-aware teaching quests, safe rewards,
   a HUD icon, and `Q` shortcut
-- Survival, Cozy Survival, and Creative world rules; combat, death/respawn, farming, breeding, and mechanisms
-- Persistent shaped crafting, Candy Ovens, chests, doors, fences, ladders, signs, slabs, stairs, beds, and lamps
-- Day/night cycle, biome weather, procedural offline audio, particles, status effects, and accessible health/hunger meters
+- Survival, Cozy Survival, and Creative world rules; combat, death/respawn,
+  farming, breeding, and mechanisms
+- Persistent shaped crafting, Candy Ovens, chests, doors, fences, ladders,
+  signs, slabs, stairs, beds, and lamps
+- Day/night cycle, biome weather, procedural offline audio, particles, status
+  effects, and accessible health/hunger meters
   with a gentle Survival loop: exploring, sprinting, jumping, and mining
   drain hunger; being well-fed heals; an empty hunger meter causes a
   non-lethal sugar crash until you snack again
-- Three named world slots plus duplicate/delete/export/import; legacy-save migration; split, two-generation IndexedDB checkpoints with local fallback and recovery diagnostics
-- Built-in performance instrumentation (frame timing via `performance.mark`/`measure`; console logging is off by default — set `ENABLE_PERF_LOGS = true` in `js/render.js` to print a summary every 60 frames)
+- Three named world slots plus duplicate/delete/export/import; legacy-save
+  migration; split, two-generation IndexedDB checkpoints with local fallback
+  and recovery diagnostics
+- Built-in performance instrumentation via `performance.mark`/`measure`;
+  console logging is off by default—set `ENABLE_PERF_LOGS = true` in
+  `js/render.js` to print a summary every 60 frames
 
 ## Running it
 
@@ -47,7 +57,7 @@ A WebGL2-capable browser is required (Chrome, Firefox, Safari 15+, Edge).
 
 ## Controls
 
-**Movement**
+### Movement
 
 | Key | Action |
 | --- | --- |
@@ -58,7 +68,7 @@ A WebGL2-capable browser is required (Chrome, Firefox, Safari 15+, Edge).
 | `Shift` | Sprint |
 | `Shift` / `Ctrl` (while flying) | Descend |
 
-**Interaction**
+### Interaction
 
 | Key | Action |
 | --- | --- |
@@ -69,7 +79,7 @@ A WebGL2-capable browser is required (Chrome, Firefox, Safari 15+, Edge).
 | `T` | Trade with villager under crosshair |
 | Treat in hand + click animal | Tame a pet |
 
-**Inventory**
+### Inventory
 
 | Key | Action |
 | --- | --- |
@@ -88,7 +98,9 @@ Click the canvas once on first load to lock the pointer and enable mouse look.
 Check JavaScript syntax with:
 
 ```sh
-node --check js/*.js test/*.js
+for file in js/*.js test/*.js; do
+  node --check "$file" || exit $?
+done
 node --test
 ```
 
@@ -99,16 +111,36 @@ python3 -m http.server 8000
 # then visit http://localhost:8000
 ```
 
+## Deployment
+
+Production is an assets-only Cloudflare Worker deployed by GitHub Actions on
+every push to `main`. It has no executable Worker `main` entrypoint: Cloudflare
+serves the checked-in HTML, CSS, and JavaScript directly.
+
+The deployment includes:
+
+- a custom domain managed from `wrangler.jsonc`;
+- an explicit `.assetsignore` manifest boundary;
+- ETag revalidation through `_headers`;
+- least-privilege Cloudflare credentials stored only in GitHub Actions
+  secrets; and
+- a concurrency guard so overlapping production pushes cannot race.
+
+See [`DEPLOYMENT.md`](./DEPLOYMENT.md) for the complete fork-and-deploy guide,
+including Cloudflare token scopes, domain setup, GitHub secrets, dry-run
+validation, production verification, troubleshooting, and rollback.
+
 ## Project layout
 
-```
+```text
 index.html         entry point — loads scripts in dependency order
 css/style.css      HUD, inventory, crafting, and trade UI
 js/math.js         matrix / vector helpers
 js/noise.js        value noise + fbm
 js/blocks.js       BLOCK_REGISTRY, block ids, atlas tile indices, names
 js/items.js        non-block item ids, generated icon canvases
-js/state.js        game singleton — central mutable state (world, player, inventory, mobs, effects, etc.)
+js/state.js        game singleton — central mutable state
+                   (world, player, inventory, mobs, effects, etc.)
 js/effects.js      day/night cycle, status effects, particles
 js/tools.js        tool / material multipliers
 js/crafting.js     recipes and crafting UI
@@ -117,7 +149,8 @@ js/webgl.js        GL context, shared GLSL constants, texture atlas
 js/world.js        chunk storage, terrain generation, meshing
 js/persistence.js  schema migration, sanitization, save serialization
 js/persistence-db.js crash-safe split IndexedDB checkpoints
-js/chunk-streaming.js / js/chunk-worker.js worker generation, meshing, and bounded rings
+js/chunk-streaming.js / js/chunk-worker.js
+                   worker generation, meshing, and bounded rings
 js/player.js       collision, raycast, frustum, inventory UI
 js/input.js        keyboard, mouse, pointer lock, hotbar
 js/quests.js       Quest Book definitions, progress, rewards, and UI
