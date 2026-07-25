@@ -20,10 +20,11 @@ function updateDayNight(dt) {
     else if (t < 0.9) { game.daylight = 0.35; }
     else { game.daylight = 0.35 + ((t - 0.9) / 0.1) * 0.65; }
 
-    // Sky color: dawn warm pink, day light pink, dusk deeper pink, night dark magenta
+    // Sky color keeps Candy World's warmth while adding the cool atmospheric
+    // contrast that makes terrain silhouettes and time-of-day readable.
     const sc = [
-        [1.0, 0.69, 0.75], [1.0, 0.82, 0.86],
-        [1.0, 0.56, 0.67], [0.29, 0.0, 0.16]
+        [0.95, 0.52, 0.60], [0.43, 0.70, 0.92],
+        [0.78, 0.34, 0.52], [0.025, 0.035, 0.10]
     ];
     if (t < 0.15) {
         const f = t / 0.15;
@@ -68,7 +69,10 @@ function updateWeather(dt) {
     const target = game.weather.type === WEATHER_TYPES.CLEAR ? 0 : 1;
     game.weather.intensity += (target - game.weather.intensity) * Math.min(1, dt * 0.7);
 
-    game.fogR = game.skyR; game.fogG = game.skyG; game.fogB = game.skyB;
+    const horizonLift = game.daylight * 0.52;
+    game.fogR = lerp(game.skyR, 0.94, horizonLift);
+    game.fogG = lerp(game.skyG, 0.76, horizonLift);
+    game.fogB = lerp(game.skyB, 0.82, horizonLift);
     if(game.weather.type === WEATHER_TYPES.SHERBET_MIST) {
         game.fogR = lerp(game.fogR, 0.93, game.weather.intensity * 0.45);
         game.fogG = lerp(game.fogG, 0.68, game.weather.intensity * 0.45);

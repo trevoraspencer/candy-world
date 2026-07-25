@@ -11,6 +11,10 @@ const ANIMAL_MOB_TYPES = new Set([MOB_PIG, MOB_COW, MOB_SHEEP, MOB_CHICKEN, MOB_
 // mobs and MAX_MOBS are now game.mobs and game.MAX_MOBS (initialized in state.js)
 let mobVAO = null;
 let mobVBO = null;
+let mobShadowVAO = null;
+let mobShadowVBO = null;
+let mobShadowCapacity = 0;
+let mobShadowData = new Float32Array(0);
 
 const MOB_FACE_DEFS = [
     { nIdx: 0, corners: [[0,0,0],[0,1,0],[0,1,1],[0,0,1]] },
@@ -66,6 +70,10 @@ const COL_EYE = colorRgb('#1F140F');
 const COL_CREAM = colorRgb('#FFF8E7');
 const COL_WHITE = colorRgb('#FFFFFF');
 const COL_RED = colorRgb('#E03030');
+const COL_CARAMEL = colorRgb('#B97A48');
+const COL_COOKIE = colorRgb('#8A5739');
+const COL_MINT = colorRgb('#74C7A1');
+const COL_SKY = colorRgb('#6EB9D2');
 
 // Simple per-mob color jitter using the 0-1 variant for visual variety without new assets
 function jitterColor(col, v, amt = 0.07) {
@@ -82,10 +90,9 @@ function isAnimalMob(type) {
 }
 
 function getMobRenderSize(mob) {
-    if(mob.type === MOB_WARDEN) return mob.baby ? 0.8 : 1.5;
-    let size = mob.baby ? 0.5 : 0.8;
-    if(isAnimalMob(mob.type)) size *= 3;
-    return size;
+    const adultSizes = [1.45, 1.62, 1.48, 0.96, 1.38, 1.68, 1.65, 1.65, 1.65];
+    const adult = adultSizes[mob.type] || 1.45;
+    return mob.baby ? adult * 0.56 : adult;
 }
 
 // pushMobPart: local-space cuboid relative to mob position, rotated by mob.yaw (+ optional headYaw for head parts).
@@ -108,7 +115,10 @@ function pushMobPart(mob, lx0, ly0, lz0, lx1, ly1, lz1, color, headYawOffset = 0
     ]);
 
     ensureMobCapacity(6 * 6 * 7);
-    const r = color[0], g = color[1], b = color[2];
+    const hurt = Math.max(0, Math.min(1, (mob.hurtTime || 0) * 4));
+    const r = color[0] + (1 - color[0]) * hurt * 0.72;
+    const g = color[1] * (1 - hurt * 0.68);
+    const b = color[2] * (1 - hurt * 0.54);
     for (let f = 0; f < 6; f++) {
         const face = MOB_FACE_DEFS[f];
         const n = face.nIdx;
@@ -438,6 +448,13 @@ function appendVillagerMob(mob, palette) {
     pushMobPart(mob, -0.09*s, 0.02*s,  0.015*s, 0.03*s, 0.27*s,  0.085*s, palette.legs);
     pushMobPart(mob, -0.11*s, 0.0, -0.105*s, 0.05*s, 0.04*s, -0.015*s, COL_DARK_PLUM);
     pushMobPart(mob, -0.11*s, 0.0,  0.015*s, 0.05*s, 0.04*s,  0.105*s, COL_DARK_PLUM);
+    const professionAccent = mob.profession === 'baker' ? COL_CREAM :
+        mob.profession === 'builder' ? COL_GOLD :
+        mob.profession === 'gardener' ? COL_MINT : COL_SKY;
+    pushMobPatch(mob, 0.158*s, 0.34*s, -0.095*s, 0.184*s, 0.47*s, 0.095*s, professionAccent);
+    pushMobPatch(mob, 0.145*s, 0.48*s, -0.12*s, 0.18*s, 0.53*s, 0.12*s, COL_DARK_WINE);
+    pushMobPart(mob, 0.08*s + swing, 0.30*s, -0.24*s, 0.16*s + swing, 0.38*s, 0.02*s, palette.arms);
+    pushMobPart(mob, 0.08*s - swing, 0.30*s, -0.02*s, 0.16*s - swing, 0.38*s, 0.24*s, palette.arms);
     if (mob.type === MOB_CANDY_VILLAGER) {
         appendCandyVillagerDetails(mob, s, bob, swing);
     } else if (mob.type === MOB_GINGER_VILLAGER) {
@@ -497,22 +514,22 @@ function appendWardenMob(mob) {
 function appendMobGeometry(mob) {
     switch(mob.type) {
         case MOB_PIG:
-            appendQuadrupedMob(mob, { body: COL_CHOCOLATE, belly: COL_BLUSH, head: COL_CHOCOLATE, snout: COL_HOT_PINK, legs: COL_BROWN, ear: COL_BROWN, tail: COL_HOT_PINK });
+            appendQuadrupedMob(mob, { body: COL_CHOCOLATE, belly: COL_BLUSH, head: COL_CHOCOLATE, snout: COL_HOT_PINK, legs: COL_COOKIE, ear: COL_COOKIE, tail: COL_HOT_PINK });
             appendPigDetails(mob);
             break;
         case MOB_COW:
-            appendQuadrupedMob(mob, { body: COL_SNOW, belly: COL_LIGHT_PINK, head: COL_SNOW, horn: COL_TAN, hornTip: COL_DARK_PLUM, legs: COL_DARK_PLUM, tail: COL_LIGHT_PINK, ear: COL_SNOW }, { bodyHalfL: 0.38, bodyHalfW: 0.2, bodyH: 0.4 });
+            appendQuadrupedMob(mob, { body: COL_CREAM, belly: COL_LIGHT_PINK, head: COL_CREAM, horn: COL_TAN, hornTip: COL_DARK_PLUM, legs: COL_COOKIE, tail: COL_LIGHT_PINK, ear: COL_CREAM }, { bodyHalfL: 0.38, bodyHalfW: 0.2, bodyH: 0.4 });
             appendCowDetails(mob);
             break;
         case MOB_SHEEP:
-            appendQuadrupedMob(mob, { body: COL_LIGHT_PINK, head: COL_LAVENDER, legs: COL_LIGHT_PINK, wool: COL_CREAM, ear: COL_LAVENDER }, { bodyHalfL: 0.36, bodyHalfW: 0.2, bodyH: 0.42, headL: 0.22, legW: 0.06 });
+            appendQuadrupedMob(mob, { body: COL_ROSE, head: COL_DARK_PLUM, legs: COL_DARK_PLUM, wool: COL_CREAM, ear: COL_DARK_PLUM }, { bodyHalfL: 0.36, bodyHalfW: 0.2, bodyH: 0.42, headL: 0.22, legW: 0.06 });
             appendSheepDetails(mob);
             break;
         case MOB_CHICKEN:
             appendChickenMob(mob);
             break;
         case MOB_GOAT:
-            appendQuadrupedMob(mob, { body: COL_MAGENTA, head: COL_ROSE, horn: COL_DARK_WINE, hornTip: COL_DARK_WINE, legs: COL_MAGENTA, tail: COL_ROSE, ear: COL_ROSE }, { bodyHalfL: 0.34, bodyHalfW: 0.17, headL: 0.2, bodyH: 0.34 });
+            appendQuadrupedMob(mob, { body: COL_CARAMEL, head: COL_TAN, horn: COL_DARK_WINE, hornTip: COL_DARK_WINE, legs: COL_COOKIE, tail: COL_TAN, ear: COL_TAN }, { bodyHalfL: 0.34, bodyHalfW: 0.17, headL: 0.2, bodyH: 0.34 });
             appendGoatDetails(mob);
             break;
         case MOB_UNICORN:
@@ -1119,6 +1136,7 @@ function isMobGeomDirty(mob) {
            Math.abs(mob.yaw - p.yaw) > GEOM_ANGLE_EPS ||
            Math.abs(mob.headYaw - p.headYaw) > GEOM_ANGLE_EPS ||
            Math.abs(mob.animTime - p.animTime) > GEOM_ANIM_EPS ||
+           Math.abs((mob.hurtTime || 0) - (p.hurtTime || 0)) > 0.04 ||
            mob.state !== p.state ||
            mob.baby !== p.baby;
 }
@@ -1128,11 +1146,74 @@ function saveMobGeomState(mob) {
         x: mob.x, y: mob.y, z: mob.z,
         yaw: mob.yaw, headYaw: mob.headYaw,
         animTime: mob.animTime, state: mob.state,
-        baby: mob.baby
+        baby: mob.baby, hurtTime: mob.hurtTime || 0
     };
 }
 
 // ====== MOB RENDERING ======
+function writeMobShadow(mob, scale, start) {
+    const size = getMobRenderSize(mob);
+    const radiusX = size * (mob.type === MOB_CHICKEN ? 0.22 : mob.type === MOB_WARDEN ? 0.34 : 0.42) * scale;
+    const radiusZ = size * (mob.type === MOB_CHICKEN ? 0.18 : mob.type === MOB_WARDEN ? 0.28 : 0.27) * scale;
+    const groundY = findGround(Math.floor(mob.x), Math.floor(mob.z));
+    const y = groundY + 0.016 + (scale < 0.8 ? 0.002 : 0);
+    let offset = start;
+    for(let i=0;i<8;i++) {
+        const a0 = i * Math.PI / 4;
+        const a1 = (i + 1) * Math.PI / 4;
+        mobShadowData[offset++] = mob.x;
+        mobShadowData[offset++] = y;
+        mobShadowData[offset++] = mob.z;
+        mobShadowData[offset++] = mob.x + Math.cos(a0) * radiusX;
+        mobShadowData[offset++] = y;
+        mobShadowData[offset++] = mob.z + Math.sin(a0) * radiusZ;
+        mobShadowData[offset++] = mob.x + Math.cos(a1) * radiusX;
+        mobShadowData[offset++] = y;
+        mobShadowData[offset++] = mob.z + Math.sin(a1) * radiusZ;
+    }
+    return offset;
+}
+
+function renderMobShadows(vp, visible) {
+    const vertsPerLayer = visible.length * 24;
+    const floatsNeeded = vertsPerLayer * 2 * 3;
+    if(floatsNeeded > mobShadowCapacity) {
+        mobShadowCapacity = Math.max(floatsNeeded, mobShadowCapacity * 2, 576);
+        mobShadowData = new Float32Array(mobShadowCapacity);
+    }
+    let offset = 0;
+    for(const mob of visible) offset = writeMobShadow(mob, 1, offset);
+    const innerStart = offset;
+    for(const mob of visible) offset = writeMobShadow(mob, 0.62, offset);
+
+    if(!mobShadowVAO) {
+        mobShadowVAO = game.gl.createVertexArray();
+        mobShadowVBO = game.gl.createBuffer();
+        game.gl.bindVertexArray(mobShadowVAO);
+        game.gl.bindBuffer(game.gl.ARRAY_BUFFER, mobShadowVBO);
+        game.gl.enableVertexAttribArray(lAPos);
+        game.gl.vertexAttribPointer(lAPos, 3, game.gl.FLOAT, false, 12, 0);
+    } else {
+        game.gl.bindVertexArray(mobShadowVAO);
+        game.gl.bindBuffer(game.gl.ARRAY_BUFFER, mobShadowVBO);
+    }
+    game.gl.bufferData(game.gl.ARRAY_BUFFER, mobShadowData.subarray(0, offset), game.gl.DYNAMIC_DRAW);
+    game.gl.useProgram(game.lineProgram);
+    game.gl.uniformMatrix4fv(lUni.uVP, false, vp);
+    game.gl.enable(game.gl.BLEND);
+    game.gl.blendFunc(game.gl.SRC_ALPHA, game.gl.ONE_MINUS_SRC_ALPHA);
+    game.gl.depthMask(false);
+    game.gl.disable(game.gl.CULL_FACE);
+    game.gl.uniform4f(lUni.uColor, 0.055, 0.035, 0.065, 0.10 + game.daylight * 0.04);
+    game.gl.drawArrays(game.gl.TRIANGLES, 0, vertsPerLayer);
+    game.gl.uniform4f(lUni.uColor, 0.035, 0.022, 0.04, 0.13 + game.daylight * 0.06);
+    game.gl.drawArrays(game.gl.TRIANGLES, innerStart / 3, vertsPerLayer);
+    game.gl.depthMask(true);
+    game.gl.disable(game.gl.BLEND);
+    game.gl.enable(game.gl.CULL_FACE);
+    game.gl.bindVertexArray(null);
+}
+
 function renderMobs(vp) {
     if (game.mobs.length === 0) return;
 
@@ -1150,6 +1231,7 @@ function renderMobs(vp) {
     }
 
     if (visible.length === 0) return;
+    renderMobShadows(vp, visible);
 
     // Check if the set of visible mobs changed since last frame
     const frameKey = visible.map(m => m._mobId).join(',');

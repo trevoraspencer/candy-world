@@ -102,7 +102,7 @@ const GLSL_APPLY_FOG = '    color = mix(color, uFogColor, vFog);\n';
  * @returns {string} GLSL code computing distance and fog factor
  */
 function fogCalc(posExpr) {
-    return '    float dist = distance(' + posExpr + ', uCamPos);\n    vFog = clamp((dist - 40.0) / 25.0, 0.0, 1.0);\n';
+    return '    float dist = distance(' + posExpr + ', uCamPos);\n    vFog = smoothstep(52.0, 84.0, dist);\n';
 }
 
 /**
@@ -156,8 +156,8 @@ const terrainVS = GLSL_PREAMBLE +
     GLSL_TRANSFORM +
     '    vUV = aUV;\n' +
     '    vec3 normal = aNorm < 0.5 ? vec3(-1,0,0) : aNorm < 1.5 ? vec3(1,0,0) : aNorm < 2.5 ? vec3(0,-1,0) : aNorm < 3.5 ? vec3(0,1,0) : aNorm < 4.5 ? vec3(0,0,-1) : vec3(0,0,1);\n' +
-    '    float light = 0.48 + max(0.0, dot(normal, normalize(uSunDir))) * 0.52;\n' +
-    '    float ao = 1.0 - aAO * 0.2;\n' +
+    '    float light = 0.56 + max(0.0, dot(normal, normalize(uSunDir))) * 0.44;\n' +
+    '    float ao = 1.0 - aAO * 0.24;\n' +
     '    vLight = light * ao;\n' +
     '    vVoxelLight = aLight;\n' +
     fogCalc('aPos') +
@@ -175,6 +175,9 @@ const terrainFS = GLSL_PREAMBLE +
     '    float illumination = max(0.045, max(vVoxelLight.x * uDaylight, vVoxelLight.y));\n' +
     '    vec3 linearColor = pow(tex.rgb, vec3(2.2)) * vLight * illumination;\n' +
     '    vec3 color = pow(max(linearColor, vec3(0.0)), vec3(1.0 / 2.2));\n' +
+    '    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));\n' +
+    '    color = mix(vec3(luma), color, 1.10);\n' +
+    '    color = color * (color * (3.0 - 2.0 * color));\n' +
     GLSL_APPLY_FOG +
     '    fragColor = vec4(color, tex.a);\n' +
     '}\n';
@@ -247,7 +250,11 @@ const mobFS = GLSL_PREAMBLE +
     GLSL_DAYLIGHT_FOG_DECL +
     'out vec4 fragColor;\n' +
     'void main() {\n' +
-    '    vec3 color = vColor * vLight * uDaylight;\n' +
+    '    float illumination = 0.42 + uDaylight * 0.58;\n' +
+    '    vec3 linearColor = pow(vColor, vec3(2.2)) * vLight * illumination;\n' +
+    '    vec3 color = pow(max(linearColor, vec3(0.0)), vec3(1.0 / 2.2));\n' +
+    '    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));\n' +
+    '    color = mix(vec3(luma), color, 1.08);\n' +
     GLSL_APPLY_FOG +
     '    fragColor = vec4(color, 1.0);\n' +
     '}\n';
@@ -293,17 +300,25 @@ const skyProgram = createProgram(
     GLSL_PREAMBLE +
     'out vec2 vUV;\nvoid main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); vUV=p*0.5; gl_Position=vec4(p*2.0-1.0,1.0,1.0); }\n',
     GLSL_PREAMBLE +
-    'in vec2 vUV; uniform vec3 uTop; uniform vec3 uHorizon; uniform float uDayT; uniform float uDaylight; out vec4 fragColor;\n' +
+    'in vec2 vUV; uniform vec3 uTop; uniform vec3 uHorizon; uniform float uDayT; uniform float uDaylight; uniform vec3 uSunDir; uniform float uYaw; uniform float uPitch; uniform float uAspect; out vec4 fragColor;\n' +
     'float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }\n' +
-    'void main(){ vec2 uv=vUV; vec3 color=mix(uHorizon,uTop,smoothstep(0.0,1.0,uv.y));\n' +
-    'float angle=(uDayT-0.25)*6.2831853; vec2 sun=vec2(0.5+cos(angle)*0.37,0.2+sin(angle)*0.58); vec2 moon=vec2(1.0)-sun;\n' +
-    'float sd=length(uv-sun); float md=length(uv-moon); float wafer=step(0.5,fract((uv.x+uv.y)*95.0));\n' +
-    'color=mix(color,mix(vec3(1.0,0.74,0.28),vec3(1.0,0.9,0.58),wafer),smoothstep(0.075,0.055,sd)*smoothstep(-0.1,0.08,sin(angle)));\n' +
-    'float mint=step(0.5,fract(atan(uv.y-moon.y,uv.x-moon.x)*5.0/3.14159)); color=mix(color,mix(vec3(0.96,0.93,1.0),vec3(0.9,0.22,0.46),mint),smoothstep(0.065,0.048,md)*smoothstep(0.1,-0.08,sin(angle)));\n' +
-    'float star=step(0.9975,hash(floor(uv*vec2(520.0,290.0)))); color+=vec3(star*(1.0-uDaylight)*0.75); fragColor=vec4(color,1.0); }\n'
+    'float boxMask(vec2 p, vec2 c, vec2 halfSize){ vec2 q=abs(p-c)-halfSize; return 1.0-smoothstep(0.0,0.0025,max(q.x,q.y)); }\n' +
+    'void main(){ vec2 uv=vUV; float horizon=smoothstep(0.02,0.78,uv.y); vec3 color=mix(uHorizon,uTop,horizon);\n' +
+    'float band=(hash(floor(uv*vec2(240.0,135.0)))-0.5)/255.0; color+=band;\n' +
+    'float camAz=-uYaw+3.14159265; float sunAz=atan(uSunDir.x,uSunDir.z); float rel=atan(sin(sunAz-camAz),cos(sunAz-camAz));\n' +
+    'float facing=step(0.0,cos(rel)); vec2 sun=vec2(0.5+sin(rel)*0.46,0.46+uSunDir.y*0.34-uPitch*0.20); vec2 moon=vec2(1.0-sun.x,0.92-sun.y);\n' +
+    'vec2 sunHalf=vec2(0.034/max(0.7,uAspect),0.034); vec2 moonHalf=vec2(0.030/max(0.7,uAspect),0.030);\n' +
+    'float sunGlow=(1.0-smoothstep(0.035,0.14,length((uv-sun)*vec2(uAspect,1.0))))*facing;\n' +
+    'color+=vec3(1.0,0.46,0.16)*sunGlow*0.22*uDaylight;\n' +
+    'float sunMask=boxMask(uv,sun,sunHalf)*facing; float wafer=step(0.5,fract((uv.x+uv.y)*105.0));\n' +
+    'color=mix(color,mix(vec3(1.0,0.69,0.20),vec3(1.0,0.91,0.48),wafer),sunMask);\n' +
+    'float moonFacing=1.0-facing; float moonMask=boxMask(uv,moon,moonHalf)*moonFacing; float mint=step(0.5,fract((uv.x-uv.y)*86.0));\n' +
+    'color=mix(color,mix(vec3(0.93,0.96,1.0),vec3(0.86,0.18,0.38),mint),moonMask);\n' +
+    'vec2 starCell=floor(uv*vec2(320.0,180.0)); float starSeed=hash(starCell); float star=step(0.994,starSeed)*(0.55+0.45*sin(uDayT*120.0+starSeed*40.0));\n' +
+    'color+=mix(vec3(0.72,0.84,1.0),vec3(1.0,0.82,0.52),starSeed)*star*(1.0-uDaylight)*0.92; fragColor=vec4(color,1.0); }\n'
 );
 if(!skyProgram) throw new Error('Failed to create sky shader program');
-const skyUni = getUniforms(skyProgram, ['uTop','uHorizon','uDayT','uDaylight']);
+const skyUni = getUniforms(skyProgram, ['uTop','uHorizon','uDayT','uDaylight','uSunDir','uYaw','uPitch','uAspect']);
 const skyVAO = game.gl.createVertexArray();
 
 // ====== TEXTURE ATLAS GENERATION ======
@@ -339,63 +354,143 @@ function generateAtlas() {
 
     function addOreSpecks(idx, baseColor, oreColor) {
         fillTile(idx, baseColor);
-        addNoise(idx, ['#E8C0D0', '#D8B0C0'], 0.15);
+        addNoise(idx, ['#9B8999', '#CBBCC9', '#EEE7EF'], 0.16);
         const [tx, ty] = tileXY(idx);
-        for(let i = 0; i < 6; i++) {
-            const px = Math.floor(hash2D(i*31+idx, i*47) * 14) + 1;
-            const py = Math.floor(hash2D(i*53+idx, i*71) * 14) + 1;
+        for(let i = 0; i < 5; i++) {
+            const px = Math.floor(hash2D(i*31+idx, i*47) * 12) + 2;
+            const py = Math.floor(hash2D(i*53+idx, i*71) * 12) + 2;
+            ctx.fillStyle = '#514451';
+            ctx.fillRect(tx+px-1, ty+py-2, 3, 5);
+            ctx.fillRect(tx+px-2, ty+py-1, 5, 3);
             ctx.fillStyle = oreColor;
-            ctx.fillRect(tx+px, ty+py-1, 1, 4);
-            ctx.fillRect(tx+px-1, ty+py, 3, 2);
+            ctx.fillRect(tx+px, ty+py-2, 1, 4);
+            ctx.fillRect(tx+px-1, ty+py-1, 3, 2);
             ctx.fillStyle = '#FFFFFF';
-            ctx.fillRect(tx+px, ty+py-1, 1, 1);
+            ctx.fillRect(tx+px, ty+py-2, 1, 1);
         }
     }
 
     function drawMarshmallowStone(idx, variant) {
-        fillTile(idx, ['#E9D9E2','#E3D2DE','#F0E2E8','#DDCBD8'][variant]);
+        fillTile(idx, ['#B8B0BC','#AAA2B0','#C5BEC8','#9E96A5'][variant]);
         const [tx, ty] = tileXY(idx);
-        ctx.fillStyle = '#BFA8B8';
-        for(let i = 0; i < 7; i++) {
+        ctx.fillStyle = '#746C79';
+        for(let i = 0; i < 9; i++) {
             const px = 1 + Math.floor(hash2D(idx*19+i*41, 7) * 13);
             const py = 1 + Math.floor(hash2D(idx*23+i*37, 11) * 13);
-            ctx.fillRect(tx+px,ty+py,2,1);
-            if(i % 2 === 0) ctx.fillRect(tx+px,ty+py+1,1,1);
+            ctx.fillRect(tx+px,ty+py,1+(i%2),1);
+            if(i % 3 === 0) ctx.fillRect(tx+px,ty+py+1,1,1);
         }
-        ctx.fillStyle = '#FFF6FA';
-        ctx.fillRect(tx+2+variant,ty+3,4,1);
-        ctx.fillRect(tx+11-variant,ty+10,2,1);
+        ctx.fillStyle = '#DDD7DF';
+        ctx.fillRect(tx+2+variant,ty+2,4,1);
+        ctx.fillRect(tx+10-variant,ty+10,3,1);
+        ctx.fillStyle = '#6B6370';
+        ctx.fillRect(tx+4,ty+6,4,1);
+        ctx.fillRect(tx+7,ty+7,1,2);
+        ctx.fillRect(tx+11,ty+13,3,1);
     }
 
     function drawGrahamCrumb(idx, variant) {
-        fillTile(idx, ['#B87845','#A96839','#C48751','#9B5C34'][variant]);
+        fillTile(idx, ['#9A623A','#8A5333','#AE7040','#7B472D'][variant]);
         const [tx, ty] = tileXY(idx);
-        ctx.fillStyle = '#704026';
-        ctx.fillRect(tx, ty+7+(variant%2), 16, 1);
-        for(let i = 0; i < 11; i++) {
+        ctx.fillStyle = '#5A321F';
+        ctx.fillRect(tx, ty+6+(variant%3), 16, 1);
+        ctx.fillRect(tx, ty+13-(variant%2), 16, 1);
+        for(let i = 0; i < 13; i++) {
             const px = Math.floor(hash2D(idx*31+i*13, 17) * 16);
             const py = Math.floor(hash2D(idx*47+i*29, 19) * 16);
             ctx.fillRect(tx+px,ty+py,1+(i%3===0?1:0),1);
         }
-        ctx.fillStyle = '#E0AC72';
+        ctx.fillStyle = '#D19A60';
         for(let x=2+(variant%2);x<16;x+=5) ctx.fillRect(tx+x,ty+3,1,1);
+        ctx.fillStyle = '#C0834C';
+        ctx.fillRect(tx+1,ty+10,4,1);
+        ctx.fillRect(tx+9,ty+4,3,1);
     }
 
     function drawWafer(idx, variant, side) {
         if(side) drawGrahamCrumb(idx, variant);
-        else fillTile(idx, ['#F36F9B','#EA638E','#FF82AA','#D95882'][variant]);
+        else fillTile(idx, ['#C94E72','#B94368','#D95C80','#A93C61'][variant]);
         const [tx, ty] = tileXY(idx);
         if(side) {
-            ctx.fillStyle = '#F36F9B'; ctx.fillRect(tx,ty,16,3);
-            for(let x=variant;x<16;x+=4) ctx.fillRect(tx+x,ty+3,2,1+(x%3));
+            ctx.fillStyle = '#D85B7E'; ctx.fillRect(tx,ty,16,3);
+            ctx.fillStyle = '#F1A0B4';
+            for(let x=1+variant;x<16;x+=5) ctx.fillRect(tx+x,ty+3,2,1+(x%2));
+            ctx.fillStyle = '#71344C'; ctx.fillRect(tx,ty+4,16,1);
         } else {
-            ctx.strokeStyle = '#B83E68'; ctx.lineWidth = 1;
-            for(let p=variant%2;p<16;p+=4) {
-                ctx.beginPath(); ctx.moveTo(tx+p,ty); ctx.lineTo(tx+p,ty+16); ctx.stroke();
-                ctx.beginPath(); ctx.moveTo(tx,ty+p); ctx.lineTo(tx+16,ty+p); ctx.stroke();
+            ctx.fillStyle = '#8D3153';
+            for(let p=(variant%2)+1;p<16;p+=4) {
+                for(let q=1;q<16;q+=4) {
+                    ctx.fillRect(tx+p,ty+q,2,1);
+                    ctx.fillRect(tx+p+1,ty+q+1,1,2);
+                }
             }
-            ctx.fillStyle='#FFD4E2'; ctx.fillRect(tx+2+variant,ty+2,2,1);
+            ctx.fillStyle='#F6B3C2';
+            ctx.fillRect(tx+2+variant,ty+2,2,1);
+            ctx.fillRect(tx+11-variant,ty+12,2,1);
+            ctx.fillStyle='#E67896';
+            for(let i=0;i<6;i++) {
+                const px=Math.floor(hash2D(idx*17+i*31,41)*15);
+                const py=Math.floor(hash2D(idx*23+i*19,43)*15);
+                ctx.fillRect(tx+px,ty+py,1,1);
+            }
         }
+    }
+
+    function drawBerryLeaves(idx, variant) {
+        const [tx, ty] = tileXY(idx);
+        ctx.clearRect(tx, ty, tileSize, tileSize);
+        const palettes = [
+            ['#6E183A','#9F244A','#C43B59'],
+            ['#552046','#84305B','#B84A6D'],
+            ['#7A2635','#AE3548','#D65C69'],
+            ['#4B2949','#704063','#A35A79']
+        ];
+        const palette = palettes[variant % palettes.length];
+        for(let py = 0; py < tileSize; py++) {
+            for(let px = 0; px < tileSize; px++) {
+                const gap = hash2D(px + idx * 53, py + idx * 97) < 0.11 &&
+                    px > 1 && px < 14 && py > 1 && py < 14;
+                if(gap) continue;
+                const cluster = hash2D(Math.floor((px + variant) / 3) + idx, Math.floor((py - variant) / 3) + 19);
+                ctx.fillStyle = cluster < 0.28 ? palette[0] : cluster < 0.60 ? palette[1] : palette[2];
+                ctx.fillRect(tx + px, ty + py, 1, 1);
+            }
+        }
+        for(let i=0;i<7;i++) {
+            const px = 1 + Math.floor(hash2D(idx * 31 + i * 17, 211) * 13);
+            const py = 1 + Math.floor(hash2D(idx * 47 + i * 23, 223) * 13);
+            ctx.fillStyle = i % 3 === 0 ? '#F5E5D5' : variant % 2 ? '#E29AAF' : '#EE7C96';
+            ctx.fillRect(tx + px, ty + py, i % 2 ? 2 : 1, 1);
+        }
+    }
+
+    function drawLollipopCandy(idx, variant) {
+        const [tx, ty] = tileXY(idx);
+        const palettes = [
+            ['#8D204F','#C92F65','#F080A2'],
+            ['#682052','#A12B6B','#E2689A'],
+            ['#9A293F','#D7445B','#F49A9F'],
+            ['#4F285A','#7D3A78','#C4649A']
+        ];
+        const palette = palettes[variant % palettes.length];
+        const cx = 7.5 + (variant % 2 ? 0.5 : -0.5);
+        const cy = 7.5 + (variant > 1 ? 0.5 : -0.5);
+        for(let py=0;py<tileSize;py++) {
+            for(let px=0;px<tileSize;px++) {
+                const dx=px-cx,dy=py-cy;
+                const distance=Math.sqrt(dx*dx+dy*dy);
+                const angle=Math.atan2(dy,dx);
+                const spiral=((angle/(Math.PI*2)+distance*0.145+variant*0.19)%1+1)%1;
+                ctx.fillStyle=spiral<0.17?palette[2]:spiral>0.83?palette[0]:palette[1];
+                ctx.fillRect(tx+px,ty+py,1,1);
+            }
+        }
+        ctx.fillStyle='#FFD7E0';
+        ctx.fillRect(tx+3+variant%2,ty+3,4,1);
+        ctx.fillRect(tx+3,ty+4,1,2);
+        ctx.fillStyle='rgba(60,18,43,.72)';
+        ctx.fillRect(tx,ty+15,16,1);
+        ctx.fillRect(tx+15,ty,1,16);
     }
 
     // Tile 0: Stone
@@ -411,20 +506,20 @@ function generateAtlas() {
     drawWafer(3, 0, true);
 
     // Tile 4: Sand
-    fillTile(4, '#FFF8F0');
-    addNoise(4, ['#FFFDF8', '#F9F1E5', '#F4E8DA'], 0.22);
+    fillTile(4, '#DDBF83');
+    addNoise(4, ['#F1D89F', '#C9A56A', '#F7E5B4', '#A98654'], 0.28);
 
     // Tile 5: Water
-    fillTile(5, '#FF9FD1');
+    fillTile(5, '#4899B2');
     {
         const [tx, ty] = tileXY(5);
         for(let py = 0; py < tileSize; py++) {
             for(let px = 0; px < tileSize; px++) {
-                if((px + py * 2) % 8 < 2) {
-                    ctx.fillStyle = 'rgba(255,240,246,0.7)';
+                if((px + py * 2) % 9 < 2) {
+                    ctx.fillStyle = 'rgba(199,244,247,0.78)';
                     ctx.fillRect(tx+px, ty+py, 1, 1);
-                } else if((px * 3 + py) % 11 === 0) {
-                    ctx.fillStyle = 'rgba(255,120,190,0.35)';
+                } else if((px * 3 + py) % 13 === 0) {
+                    ctx.fillStyle = 'rgba(111,39,94,0.32)';
                     ctx.fillRect(tx+px, ty+py, 1, 1);
                 }
             }
@@ -432,18 +527,21 @@ function generateAtlas() {
     }
 
     // Tile 6: Wood bark
-    fillTile(6, '#70402C');
+    fillTile(6, '#5A321F');
     {
         const [tx, ty] = tileXY(6);
-        for(let px = 0; px < tileSize; px += 3) {
-            ctx.fillStyle = px % 2 ? '#43251C' : '#9B6042';
+        for(let px = 0; px < tileSize; px += 4) {
+            ctx.fillStyle = px % 3 ? '#331C15' : '#925B38';
             ctx.fillRect(tx+px, ty, 1, tileSize);
         }
-        addNoise(6, ['#B77A55'], 0.08);
+        ctx.fillStyle='#B3794C';
+        ctx.fillRect(tx+6,ty+2,1,5);
+        ctx.fillRect(tx+12,ty+9,1,4);
+        addNoise(6, ['#A36B45'], 0.07);
     }
 
     // Tile 7: Wood top (rings)
-    fillTile(7, '#8A5337');
+    fillTile(7, '#7A492E');
     {
         const [tx, ty] = tileXY(7);
         const cx = 8, cy = 8;
@@ -451,61 +549,55 @@ function generateAtlas() {
             for(let px = 0; px < tileSize; px++) {
                 const d = Math.sqrt((px-cx)*(px-cx)+(py-cy)*(py-cy));
                 if(Math.floor(d) % 3 === 0) {
-                    ctx.fillStyle = d < 4 ? '#D09468' : '#4A291F';
+                    ctx.fillStyle = d < 4 ? '#D39A62' : '#3A2218';
                     ctx.fillRect(tx+px, ty+py, 1, 1);
                 }
             }
         }
     }
 
-    // Tile 8: Leaves (red/white candy cane diagonal stripes)
-    {
-        const [tx, ty] = tileXY(8);
-        for(let py = 0; py < tileSize; py++) {
-            for(let px = 0; px < tileSize; px++) {
-                ctx.fillStyle = ((px + py) % 6 < 3) ? '#FF0000' : '#FFFFFF';
-                ctx.fillRect(tx+px, ty+py, 1, 1);
-            }
-        }
-    }
+    // Tile 8: clustered berry leaves with candy-cane highlights and cutout gaps.
+    drawBerryLeaves(8, 0);
 
     // Tile 9: Snow (red)
-    fillTile(9, '#FF2222');
-    addNoise(9, ['#FF4444', '#EE1111', '#FF3333'], 0.15);
+    fillTile(9, '#E9EEF4');
+    addNoise(9, ['#FFFFFF', '#C8D6E3', '#F6C8D8'], 0.18);
 
     // Tile 10-15: Ores
-    addOreSpecks(10, '#F5D5E0', '#FFFFFF');    // Iron
-    addOreSpecks(11, '#F5D5E0', '#8B6914');    // Gold
-    addOreSpecks(12, '#F5D5E0', '#87CEEB');    // Lapis
-    addOreSpecks(13, '#F5D5E0', '#C71585');    // Redstone
-    addOreSpecks(14, '#F5D5E0', '#D2A679');    // Diamond
-    addOreSpecks(15, '#F5D5E0', '#D3D3D3');    // Netherite
+    addOreSpecks(10, '#AAA2B0', '#D7A07A');    // Iron
+    addOreSpecks(11, '#AAA2B0', '#F1C84A');    // Gold
+    addOreSpecks(12, '#AAA2B0', '#388DD1');    // Lapis
+    addOreSpecks(13, '#AAA2B0', '#E03563');    // Redstone
+    addOreSpecks(14, '#AAA2B0', '#5EE1E6');    // Diamond
+    addOreSpecks(15, '#AAA2B0', '#4B3E50');    // Netherite
 
     // Tile 16: Frosting White
-    fillTile(16, '#FFFAFA');
+    fillTile(16, '#F4F1EC');
     {
         const [tx, ty] = tileXY(16);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(tx+2, ty+2, 7, 2);
+        ctx.fillStyle = '#D7D0D3';
         for(let px = 0; px < tileSize; px += 4) {
             const dripLen = Math.floor(hash2D(px, 1616) * 4) + 2;
-            ctx.fillStyle = '#F0E8EA';
             ctx.fillRect(tx+px, ty + tileSize - dripLen, 2, dripLen);
         }
     }
 
     // Tile 17: Frosting Brown
-    fillTile(17, '#7B3F00');
-    addNoise(17, ['#6B3500', '#8B4500'], 0.15);
+    fillTile(17, '#5C321F');
+    addNoise(17, ['#3D2118', '#8A5130', '#B17445'], 0.16);
 
     // Tile 18: Frosting Pink
-    fillTile(18, '#FF69B4');
-    addNoise(18, ['#FF5AA0', '#FF79C4'], 0.1);
+    fillTile(18, '#D85C86');
+    addNoise(18, ['#B43D68', '#F18FB0', '#F7B1C4'], 0.13);
 
     // Tile 19: Sprinkle
-    fillTile(19, '#FFB6C1');
+    fillTile(19, '#E9DCC8');
     {
         const [tx, ty] = tileXY(19);
-        const sprinkleColors = ['#FF0000','#00FF00','#0000FF','#FFFF00','#FF00FF','#00FFFF','#FF8800'];
-        for(let i = 0; i < 20; i++) {
+        const sprinkleColors = ['#E8355D','#45A56B','#467CC8','#F0C84E','#9C55C8','#45B9C5','#E77735'];
+        for(let i = 0; i < 18; i++) {
             const px = Math.floor(hash2D(i*17, 1919) * tileSize);
             const py = Math.floor(hash2D(i*31, 1920) * tileSize);
             ctx.fillStyle = sprinkleColors[i % sprinkleColors.length];
@@ -536,26 +628,34 @@ function generateAtlas() {
     }
 
     // Tile 22: Planks
-    fillTile(22, '#FADCE6');
+    fillTile(22, '#C58B5F');
     {
         const [tx, ty] = tileXY(22);
-        for(let py = 0; py < tileSize; py += 4) {
-            ctx.fillStyle = '#E8C0D0';
+        for(let py = 0; py < tileSize; py += 5) {
+            ctx.fillStyle = '#6F432E';
             ctx.fillRect(tx, ty+py, tileSize, 1);
+            const joint=(py*3+5)%13;
+            ctx.fillRect(tx+joint,ty+py,1,5);
         }
-        addNoise(22, ['#EDD0DA'], 0.05);
+        ctx.fillStyle='#E4B77F';
+        ctx.fillRect(tx+2,ty+2,5,1);
+        ctx.fillRect(tx+9,ty+12,4,1);
+        addNoise(22, ['#A36C4A'], 0.06);
     }
 
     // Tile 23: Glass
-    fillTile(23, 'rgba(255,224,236,0.3)');
+    fillTile(23, 'rgba(151,220,232,0.16)');
     {
         const [tx, ty] = tileXY(23);
-        ctx.strokeStyle = '#FFD0E0';
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#A9EDF1';
+        ctx.lineWidth = 2;
         ctx.strokeRect(tx+0.5, ty+0.5, tileSize-1, tileSize-1);
-        // cross highlight
-        ctx.fillStyle = 'rgba(255,255,255,0.3)';
-        ctx.fillRect(tx+2, ty+2, 4, 4);
+        ctx.fillStyle = 'rgba(255,255,255,0.72)';
+        ctx.fillRect(tx+3, ty+3, 5, 1);
+        ctx.fillRect(tx+3, ty+4, 1, 4);
+        ctx.fillStyle = 'rgba(72,143,166,0.38)';
+        ctx.fillRect(tx+11, ty+9, 1, 4);
+        ctx.fillRect(tx+9, ty+12, 3, 1);
     }
 
     // Tile 24: Crafting Table top
@@ -595,8 +695,8 @@ function generateAtlas() {
     }
 
     // Tile 27: Bedrock
-    fillTile(27, '#8B0045');
-    addNoise(27, ['#6B0035', '#7B0040', '#5B0030', '#9B0050'], 0.35);
+    fillTile(27, '#302733');
+    addNoise(27, ['#17131A', '#514356', '#6B526A', '#211A24'], 0.38);
 
     // Tile 28: Mushroom Stalk
     fillTile(28, '#FFF8DC');
@@ -615,25 +715,25 @@ function generateAtlas() {
     }
 
     // Tile 30: Dark Stone
-    fillTile(30, '#8B0045');
-    addNoise(30, ['#7B0040', '#6B0035'], 0.2);
+    fillTile(30, '#302637');
+    addNoise(30, ['#1B1521', '#4B3654', '#684060'], 0.24);
 
     // Tile 31: Dark Grass top
-    fillTile(31, '#6B0035');
-    addNoise(31, ['#5B002B', '#7B0040', '#550028'], 0.25);
+    fillTile(31, '#49304F');
+    addNoise(31, ['#2A1E30', '#6E3B64', '#84506F'], 0.26);
 
     // Tile 32: Dark Grass side
-    fillTile(32, '#8B0045');
-    addNoise(32, ['#7B0040'], 0.15);
+    fillTile(32, '#33233A');
+    addNoise(32, ['#24192B','#52304D'], 0.16);
     {
         const [tx, ty] = tileXY(32);
-        ctx.fillStyle = '#6B0035';
+        ctx.fillStyle = '#674060';
         ctx.fillRect(tx, ty, tileSize, 3);
     }
 
     // Tile 33: Sugar Block
-    fillTile(33, '#FFF0F5');
-    addNoise(33, ['#FFE0EC', '#FFFFFF'], 0.15);
+    fillTile(33, '#F1E8E6');
+    addNoise(33, ['#D7CBCE', '#FFFFFF', '#E2C7D1'], 0.19);
 
     // Tile 34: Lollipop Stick
     fillTile(34, '#DEB887');
@@ -646,24 +746,15 @@ function generateAtlas() {
     }
 
     // Tile 35: Lollipop Top
-    fillTile(35, '#FF1493');
-    {
-        const [tx, ty] = tileXY(35);
-        for(let py = 0; py < tileSize; py++) {
-            for(let px = 0; px < tileSize; px++) {
-                if((px + py) % 5 < 2) {
-                    ctx.fillStyle = '#FF69B4';
-                    ctx.fillRect(tx+px, ty+py, 1, 1);
-                }
-            }
-        }
-    }
+    drawLollipopCandy(35, 0);
 
     for(let variant=1; variant<4; variant++) {
+        drawBerryLeaves(35+variant, variant);
         drawMarshmallowStone(39+variant, variant);
         drawGrahamCrumb(42+variant, variant);
         drawWafer(45+variant, variant, false);
         drawWafer(48+variant, variant, true);
+        drawLollipopCandy(51+variant, variant);
     }
     // Utility blocks — original candy-pixel silhouettes.
     drawWafer(60,2,false); { const [x,y]=tileXY(60);ctx.fillStyle='#7A2948';ctx.fillRect(x+2,y+4,12,9);ctx.fillStyle='#FFD85C';ctx.fillRect(x+7,y+7,2,3); }
@@ -695,7 +786,8 @@ function generateAtlas() {
     const tex = game.gl.createTexture();
     game.gl.bindTexture(game.gl.TEXTURE_2D, tex);
     game.gl.texImage2D(game.gl.TEXTURE_2D, 0, game.gl.RGBA, game.gl.RGBA, game.gl.UNSIGNED_BYTE, c2d);
-    game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_MIN_FILTER, game.gl.NEAREST);
+    game.gl.generateMipmap(game.gl.TEXTURE_2D);
+    game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_MIN_FILTER, game.gl.NEAREST_MIPMAP_LINEAR);
     game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_MAG_FILTER, game.gl.NEAREST);
     game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_WRAP_S, game.gl.CLAMP_TO_EDGE);
     game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_WRAP_T, game.gl.CLAMP_TO_EDGE);
@@ -714,19 +806,23 @@ function generateCloudTexture() {
     const imgData = ctx.createImageData(size, size);
     for(let y = 0; y < size; y++) {
         for(let x = 0; x < size; x++) {
-            const v = fbm2D(x * 0.02, y * 0.02, 4);
-            const alpha = Math.max(0, (v - 0.45) * 4);
+            const bx = Math.floor(x / 4) * 4;
+            const by = Math.floor(y / 4) * 4;
+            const broad = fbm2D(bx * 0.018, by * 0.018, 4);
+            const detail = fbm2D(bx * 0.052 + 17, by * 0.052 + 31, 2);
+            const v = broad * 0.78 + detail * 0.22;
+            const alpha = v > 0.66 ? 0.88 : v > 0.61 ? 0.55 : v > 0.57 ? 0.22 : 0;
             const i = (y * size + x) * 4;
-            imgData.data[i] = 255; imgData.data[i+1] = 240; imgData.data[i+2] = 243;
-            imgData.data[i+3] = Math.min(255, alpha * 180);
+            imgData.data[i] = 247; imgData.data[i+1] = 239; imgData.data[i+2] = 248;
+            imgData.data[i+3] = Math.min(255, alpha * 232);
         }
     }
     ctx.putImageData(imgData, 0, 0);
     const tex = game.gl.createTexture();
     game.gl.bindTexture(game.gl.TEXTURE_2D, tex);
     game.gl.texImage2D(game.gl.TEXTURE_2D, 0, game.gl.RGBA, game.gl.RGBA, game.gl.UNSIGNED_BYTE, c2d);
-    game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_MIN_FILTER, game.gl.LINEAR);
-    game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_MAG_FILTER, game.gl.LINEAR);
+    game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_MIN_FILTER, game.gl.NEAREST);
+    game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_MAG_FILTER, game.gl.NEAREST);
     game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_WRAP_S, game.gl.REPEAT);
     game.gl.texParameteri(game.gl.TEXTURE_2D, game.gl.TEXTURE_WRAP_T, game.gl.REPEAT);
     return tex;
@@ -739,11 +835,11 @@ let cUni;
 {
     cloudProgram = createProgram(
         GLSL_PREAMBLE +
-        'in vec3 aPos;\nin vec2 aUV; uniform float uHeight;\n' +
+        'in vec3 aPos;\nin vec2 aUV; uniform float uHeight; uniform vec2 uCenter;\n' +
         GLSL_UVP_DECL +
         'out vec2 vUV;\n' +
         'void main() {\n' +
-        '    gl_Position = uVP * vec4(aPos + vec3(0.0,uHeight,0.0), 1.0);\n' +
+        '    gl_Position = uVP * vec4(aPos + vec3(uCenter.x,uHeight,uCenter.y), 1.0);\n' +
         '    vUV = aUV;\n' +
         '}\n',
         GLSL_PREAMBLE +
@@ -755,7 +851,7 @@ let cUni;
         '}\n'
     );
     if(!cloudProgram) throw new Error('Failed to create cloud shader program');
-    cUni = getUniforms(cloudProgram, ['uVP', 'uTex', 'uOffset', 'uHeight', 'uAlpha']);
+    cUni = getUniforms(cloudProgram, ['uVP', 'uTex', 'uOffset', 'uHeight', 'uAlpha', 'uCenter']);
     const S = 200;
     const verts = new Float32Array([
         -S,58,-S, 0,0,  S,58,-S, 8,0,  S,58,S, 8,8,

@@ -675,6 +675,8 @@ function getFaceTileIndex(block, face, chunk, cx, cz, lx, ly, lz) {
     else if(block === GRASS && face.tileType === TILE_TOP) tileIdx = [2,46,47,48][variant];
     else if(block === GRASS && face.tileType === TILE_SIDE) tileIdx = [3,49,50,51][variant];
     else if(block === GRASS && face.tileType === TILE_BOTTOM) tileIdx = [1,43,44,45][variant];
+    else if(block === LEAVES) tileIdx = [8,36,37,38][variant];
+    else if(block === LOLLIPOP_TOP) tileIdx = [35,52,53,54][variant];
 
     if(face.tileType !== TILE_SIDE || face.ny !== 0) return tileIdx;
     if(block !== GRASS && block !== DARK_GRASS && block !== SNOW) return tileIdx;

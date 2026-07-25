@@ -2123,3 +2123,261 @@ button.craft-status {
   #held-item { right:-10px; bottom:90px; scale:.66; }
   .action-helper { bottom:120px; }
 }
+
+/* ===== VOXEL FIDELITY PASS =====
+   Original Candy World styling with the crisp hierarchy and physical bevels
+   expected from a polished first-person voxel game. */
+:root {
+  --voxel-ink:#160E18;
+  --voxel-panel:rgba(31,22,32,.91);
+  --voxel-edge:#6F5968;
+  --voxel-hi:#C8B7C2;
+  --voxel-gold:#F2C14E;
+  --voxel-cream:#F7EBDD;
+  --voxel-berry:#C83F69;
+}
+
+#title-screen {
+  isolation:isolate;
+  overflow:hidden;
+  background:
+    linear-gradient(180deg,rgba(255,255,255,.13),transparent 28%),
+    linear-gradient(180deg,#3C77A5 0%,#79B9D2 43%,#EAA8B8 72%,#5A2B4A 100%);
+}
+#title-screen::before {
+  content:"";
+  position:absolute;
+  z-index:-2;
+  left:-3vw;
+  right:-3vw;
+  bottom:-8vh;
+  height:58vh;
+  background:
+    repeating-linear-gradient(90deg,rgba(255,255,255,.06) 0 1px,transparent 1px 32px),
+    linear-gradient(180deg,#8E355B 0 14%,#642947 14% 27%,#432238 27% 46%,#241923 46%);
+  clip-path:polygon(0 57%,5% 57%,5% 43%,11% 43%,11% 52%,17% 52%,17% 30%,23% 30%,23% 42%,29% 42%,29% 20%,35% 20%,35% 38%,42% 38%,42% 49%,48% 49%,48% 27%,54% 27%,54% 35%,61% 35%,61% 14%,68% 14%,68% 34%,74% 34%,74% 47%,81% 47%,81% 25%,87% 25%,87% 43%,94% 43%,94% 31%,100% 31%,100% 100%,0 100%);
+  filter:drop-shadow(0 -8px 0 rgba(255,214,226,.18));
+}
+#title-screen::after {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  width:74px;
+  height:74px;
+  top:8vh;
+  right:11vw;
+  background:repeating-linear-gradient(135deg,#FFD66B 0 9px,#FFF0A0 9px 18px);
+  box-shadow:
+    -42vw 5vh 0 -22px rgba(255,244,247,.72),
+    -36vw 5vh 0 -22px rgba(255,244,247,.72),
+    -30vw 5vh 0 -22px rgba(255,244,247,.72),
+    -21vw 13vh 0 -26px rgba(255,244,247,.55),
+    -15vw 13vh 0 -26px rgba(255,244,247,.55);
+}
+
+#title-screen .title-card {
+  width:min(560px,100%);
+  padding:clamp(20px,4vh,38px);
+  border:3px solid #9E8796;
+  background:
+    linear-gradient(135deg,rgba(255,255,255,.055) 25%,transparent 25%) 0 0/8px 8px,
+    rgba(25,17,27,.92);
+  box-shadow:
+    0 0 0 3px #160E18,
+    0 10px 0 #160E18,
+    0 22px 52px rgba(8,4,9,.58),
+    inset 0 1px #E6D8E1,
+    inset 0 -3px #3B2A37;
+  backdrop-filter:blur(8px);
+  gap:7px;
+}
+#title-screen .title-kicker {
+  color:#F5C8D5;
+  letter-spacing:3px;
+  text-shadow:0 2px #40202E;
+}
+#title-screen h1 {
+  margin:3px 0 7px;
+  color:#FFF3F6;
+  font-size:clamp(42px,8vw,72px);
+  letter-spacing:-2px;
+  text-shadow:
+    0 3px #E985A2,
+    0 6px #9D385B,
+    0 9px #4A2138,
+    4px 12px 0 rgba(15,8,14,.52);
+}
+#title-screen p {
+  margin:0 auto 5px;
+  max-width:420px;
+  color:#E7DCE2;
+  font-weight:750;
+  text-shadow:0 2px #1A0F17;
+}
+#title-screen .meta-card button,
+#title-screen .meta-card select {
+  min-height:37px;
+  padding:5px 10px;
+}
+#title-screen .meta-card label { min-height:28px; }
+#title-screen #save-summary { min-height:14px;line-height:14px; }
+
+.meta-card button,
+.meta-card select,
+.meta-card input {
+  border:2px solid #151015;
+  border-radius:0;
+  color:#F8F2F5;
+  background:linear-gradient(#71636C,#4D424A);
+  box-shadow:
+    inset 2px 2px #A99AA4,
+    inset -2px -2px #2A2228,
+    0 3px #0F0B0E;
+}
+.meta-card input {
+  min-height:32px;
+  padding:5px 8px;
+}
+.meta-card button:hover,
+.meta-card select:hover {
+  color:#FFFFFF;
+  background:linear-gradient(#887582,#5D4D58);
+  box-shadow:
+    inset 2px 2px #C8B7C2,
+    inset -2px -2px #332A30,
+    0 3px #0F0B0E,
+    0 0 0 2px rgba(242,193,78,.38);
+}
+#continue-world,
+#new-world {
+  color:#26170D;
+  background:linear-gradient(#F8D878,#D8A63A);
+  box-shadow:inset 2px 2px #FFF0AC,inset -2px -2px #8C641F,0 3px #181008;
+}
+.world-slot-actions {
+  display:grid;
+  grid-template-columns:repeat(4,1fr);
+  gap:8px;
+}
+
+#hotbar {
+  gap:2px;
+  padding:4px;
+  border:2px solid #171016;
+  border-radius:0;
+  background:rgba(24,18,24,.83);
+  box-shadow:
+    0 0 0 1px rgba(220,204,214,.36),
+    0 5px 12px rgba(0,0,0,.45),
+    inset 0 0 0 2px rgba(0,0,0,.27);
+}
+.hotbar-slot {
+  border:2px solid #80727B;
+  border-radius:0;
+  background:rgba(67,58,64,.83);
+  box-shadow:inset 2px 2px #A99AA3,inset -2px -2px #292126;
+  transition:transform .08s,border-color .08s,background .08s;
+}
+.hotbar-slot.selected {
+  border-color:#FFF4D0;
+  border-width:3px;
+  background:rgba(119,96,67,.9);
+  box-shadow:
+    0 0 0 1px #20160D,
+    0 0 10px rgba(242,193,78,.58),
+    inset 2px 2px #F6D782,
+    inset -2px -2px #6E4B1E;
+  transform:translateY(-2px) scale(1.05);
+  animation:none;
+}
+.slot-icon {
+  border-radius:0;
+  filter:drop-shadow(2px 3px 0 rgba(20,12,18,.42));
+}
+.slot-number,.slot-count {
+  font-family:ui-monospace,'SFMono-Regular',Menlo,monospace;
+  font-weight:900;
+  text-shadow:1px 1px #000,2px 2px #000;
+}
+
+#survival-meters {
+  bottom:74px;
+  gap:16px;
+  padding:4px 6px;
+  border:0;
+  background:rgba(15,10,14,.36);
+  box-shadow:0 2px 4px rgba(0,0,0,.32);
+}
+.heart,.cupcake {
+  filter:drop-shadow(1px 2px 0 #160E18);
+}
+.heart.full { background:#E92F5F;box-shadow:inset 3px 2px #FF98AE; }
+.cupcake.full { background:repeating-linear-gradient(90deg,#D9A259 0 3px,#754126 3px 5px); }
+
+#crosshair::before,#crosshair::after {
+  border-radius:0;
+  background:#FFFFFF;
+  box-shadow:0 0 0 1px rgba(0,0,0,.76);
+}
+#crosshair::before { width:2px;height:16px;top:2px; }
+#crosshair::after { width:16px;height:2px;left:2px; }
+
+.action-helper {
+  border:2px solid #85737F;
+  border-radius:0;
+  background:rgba(25,18,25,.88);
+  box-shadow:0 0 0 2px rgba(12,8,11,.72),0 5px 14px rgba(0,0,0,.4),inset 1px 1px rgba(255,255,255,.14);
+}
+#action-helper-title { color:#F7D6DE; }
+#action-helper-detail { color:#E6DCE1; }
+
+#pet-btn,#quest-book-btn,#creative-toggle {
+  border-color:#171016;
+  background:linear-gradient(rgba(77,66,74,.93),rgba(46,38,44,.93));
+  box-shadow:inset 1px 1px #A4949F,inset -1px -1px #241C22,0 2px 4px rgba(0,0,0,.42);
+  color:#F3EAF0;
+}
+
+#tutorial-card,
+#inventory-panel,
+#crafting-panel,
+#trade-panel,
+#pet-panel,
+#quest-panel,
+#controls-panel,
+#crafting-table-panel,
+#furnace-panel,
+#chest-panel {
+  border-radius:0;
+  border-color:#766571;
+  background:
+    linear-gradient(135deg,rgba(255,255,255,.035) 25%,transparent 25%) 0 0/8px 8px,
+    #30262D;
+  color:#F6ECF2;
+  box-shadow:0 0 0 3px #140E13,0 9px 24px rgba(0,0,0,.5),inset 0 1px #C1AFBA;
+}
+#inventory-panel h3,
+#crafting-panel h3,
+#trade-panel h3,
+#pet-panel h3,
+#quest-panel h3,
+#controls-panel h3,
+#crafting-table-panel h3,
+#furnace-panel h3 {
+  color:#FFEAF1;
+  text-shadow:0 2px #160E18;
+}
+.inv-slot,.craft-grid-slot,.craft-output,.storage-slot,.oven-slot {
+  border-radius:0;
+  border-color:#181116;
+  background:#5D5058;
+  box-shadow:inset 2px 2px #8E7D88,inset -2px -2px #30272D;
+}
+
+@media (max-width:600px) {
+  #title-screen .title-card { padding:18px 15px; }
+  #title-screen h1 { font-size:clamp(38px,12vw,58px); }
+  .world-slot-actions { grid-template-columns:repeat(2,1fr); }
+  .hotbar-slot { width:calc((100vw - 34px)/9);max-width:44px;height:44px; }
+  #tutorial-card { width:calc(100vw - 110px); }
+}

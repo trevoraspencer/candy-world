@@ -154,10 +154,14 @@ function render(now) {
     game.gl.disable(game.gl.DEPTH_TEST);
     game.gl.disable(game.gl.CULL_FACE);
     game.gl.useProgram(skyProgram);
-    game.gl.uniform3f(skyUni.uTop, game.skyR * 0.58, game.skyG * 0.62, game.skyB * 0.82);
+    game.gl.uniform3f(skyUni.uTop, game.skyR * 0.76, game.skyG * 0.82, game.skyB * 0.96);
     game.gl.uniform3f(skyUni.uHorizon, game.fogR, game.fogG, game.fogB);
     game.gl.uniform1f(skyUni.uDayT, game.dayTime / DAY_CYCLE_LENGTH);
     game.gl.uniform1f(skyUni.uDaylight, game.daylight);
+    game.gl.uniform3f(skyUni.uSunDir, game.sunDirection[0], game.sunDirection[1], game.sunDirection[2]);
+    game.gl.uniform1f(skyUni.uYaw, game.player.yaw);
+    game.gl.uniform1f(skyUni.uPitch, game.player.pitch);
+    game.gl.uniform1f(skyUni.uAspect, game.canvas.width / game.canvas.height);
     game.gl.bindVertexArray(skyVAO);
     game.gl.drawArrays(game.gl.TRIANGLES, 0, 3);
     game.gl.enable(game.gl.DEPTH_TEST);
@@ -228,10 +232,11 @@ function render(now) {
     game.gl.activeTexture(game.gl.TEXTURE0);
     game.gl.bindTexture(game.gl.TEXTURE_2D, cloudTexture);
     game.gl.uniform1i(cUni.uTex, 0);
+    game.gl.uniform2f(cUni.uCenter, camX, camZ);
     game.gl.bindVertexArray(cloudVAO);
-    const cloudLayers = [[0,0.003,0.55],[6,0.0018,0.36],[-5,0.0045,0.24]];
+    const cloudLayers = [[0,0.003,0.50],[7,0.0018,0.24]];
     for(const layer of cloudLayers) {
-        game.gl.uniform2f(cUni.uOffset, game.gameTime * layer[1], layer[0] * 0.017);
+        game.gl.uniform2f(cUni.uOffset, game.gameTime * layer[1] + camX / 50, layer[0] * 0.017 + camZ / 50);
         game.gl.uniform1f(cUni.uHeight, layer[0]);
         game.gl.uniform1f(cUni.uAlpha, layer[2] * (1 - game.weather.intensity * 0.2));
         game.gl.drawArrays(game.gl.TRIANGLES, 0, 6);
