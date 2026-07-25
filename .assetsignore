@@ -1,0 +1,12 @@
+.git/
+.github/
+test/
+evidence/
+node_modules/
+.wrangler/
+.DS_Store
+*.md
+LICENSE
+wrangler.jsonc
+.gitignore
+DEPLOY_LOG.md

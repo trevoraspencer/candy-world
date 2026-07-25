@@ -25,6 +25,7 @@ AUDIT_REPORT.md
 
 # Logs
 *.log
+DEPLOY_LOG.md
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -34,6 +35,7 @@ pnpm-debug.log*
 node_modules/
 .npm/
 .pnpm-store/
+.wrangler/
 
 # Build, coverage, and source maps
 dist/
