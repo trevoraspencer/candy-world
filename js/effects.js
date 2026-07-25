@@ -2,46 +2,35 @@
 
 // ====== DAY/NIGHT CYCLE (Wave 3) ======
 const DAY_CYCLE_LENGTH = 600;
+const SKY_COLOR_DAY = [0.39, 0.68, 0.91];
+const SKY_COLOR_NIGHT = [0.018, 0.026, 0.082];
+const SKY_COLOR_DAWN = [0.94, 0.48, 0.57];
+const SKY_COLOR_DUSK = [0.68, 0.28, 0.48];
 
 function lerp(a, b, t) { return a + (b - a) * t; }
+function smoothCycle(t) { t=Math.max(0,Math.min(1,t)); return t*t*(3-2*t); }
 
 function updateDayNight(dt) {
     game.dayTime = (game.dayTime + dt) % DAY_CYCLE_LENGTH;
     const t = game.dayTime / DAY_CYCLE_LENGTH;
     const sunAngle = (t - 0.25) * Math.PI * 2;
-    game.sunDirection[0] = Math.cos(sunAngle) * 0.35;
-    game.sunDirection[1] = Math.sin(sunAngle);
-    game.sunDirection[2] = 0.45;
+    const sunElevation = Math.sin(sunAngle);
+    game.sunDirection[0] = Math.cos(sunAngle) * 0.82;
+    game.sunDirection[1] = sunElevation;
+    game.sunDirection[2] = 0.38;
 
-    // Daylight intensity
-    if (t < 0.2) { game.daylight = 0.35 + (t / 0.2) * 0.65; }
-    else if (t < 0.45) { game.daylight = 1.0; }
-    else if (t < 0.55) { game.daylight = 1.0 - ((t - 0.45) / 0.1) * 0.65; }
-    else if (t < 0.9) { game.daylight = 0.35; }
-    else { game.daylight = 0.35 + ((t - 0.9) / 0.1) * 0.65; }
-
-    // Sky color: dawn warm pink, day light pink, dusk deeper pink, night dark magenta
-    const sc = [
-        [1.0, 0.69, 0.75], [1.0, 0.82, 0.86],
-        [1.0, 0.56, 0.67], [0.29, 0.0, 0.16]
-    ];
-    if (t < 0.15) {
-        const f = t / 0.15;
-        game.skyR = lerp(sc[0][0], sc[1][0], f); game.skyG = lerp(sc[0][1], sc[1][1], f); game.skyB = lerp(sc[0][2], sc[1][2], f);
-    } else if (t < 0.45) {
-        game.skyR = sc[1][0]; game.skyG = sc[1][1]; game.skyB = sc[1][2];
-    } else if (t < 0.55) {
-        const f = (t - 0.45) / 0.1;
-        game.skyR = lerp(sc[1][0], sc[2][0], f); game.skyG = lerp(sc[1][1], sc[2][1], f); game.skyB = lerp(sc[1][2], sc[2][2], f);
-    } else if (t < 0.65) {
-        const f = (t - 0.55) / 0.1;
-        game.skyR = lerp(sc[2][0], sc[3][0], f); game.skyG = lerp(sc[2][1], sc[3][1], f); game.skyB = lerp(sc[2][2], sc[3][2], f);
-    } else if (t < 0.9) {
-        game.skyR = sc[3][0]; game.skyG = sc[3][1]; game.skyB = sc[3][2];
-    } else {
-        const f = (t - 0.9) / 0.1;
-        game.skyR = lerp(sc[3][0], sc[0][0], f); game.skyG = lerp(sc[3][1], sc[0][1], f); game.skyB = lerp(sc[3][2], sc[0][2], f);
-    }
+    // Light, sky, and celestial position now share the same solar elevation.
+    // This removes the old state where dusk began while the sun was overhead.
+    const dayMix = smoothCycle((sunElevation + 0.12) / 0.42);
+    game.daylight = 0.35 + dayMix * 0.65;
+    const twilight = (1 - smoothCycle(Math.abs(sunElevation) / 0.38)) * 0.82;
+    const twilightColor = Math.cos(sunAngle) >= 0 ? SKY_COLOR_DAWN : SKY_COLOR_DUSK;
+    const baseR=lerp(SKY_COLOR_NIGHT[0],SKY_COLOR_DAY[0],dayMix);
+    const baseG=lerp(SKY_COLOR_NIGHT[1],SKY_COLOR_DAY[1],dayMix);
+    const baseB=lerp(SKY_COLOR_NIGHT[2],SKY_COLOR_DAY[2],dayMix);
+    game.skyR=lerp(baseR,twilightColor[0],twilight);
+    game.skyG=lerp(baseG,twilightColor[1],twilight);
+    game.skyB=lerp(baseB,twilightColor[2],twilight);
     game.gl.clearColor(game.skyR, game.skyG, game.skyB, 1.0);
 }
 
@@ -68,7 +57,10 @@ function updateWeather(dt) {
     const target = game.weather.type === WEATHER_TYPES.CLEAR ? 0 : 1;
     game.weather.intensity += (target - game.weather.intensity) * Math.min(1, dt * 0.7);
 
-    game.fogR = game.skyR; game.fogG = game.skyG; game.fogB = game.skyB;
+    const horizonLift = game.daylight * 0.52;
+    game.fogR = lerp(game.skyR, 0.94, horizonLift);
+    game.fogG = lerp(game.skyG, 0.76, horizonLift);
+    game.fogB = lerp(game.skyB, 0.82, horizonLift);
     if(game.weather.type === WEATHER_TYPES.SHERBET_MIST) {
         game.fogR = lerp(game.fogR, 0.93, game.weather.intensity * 0.45);
         game.fogG = lerp(game.fogG, 0.68, game.weather.intensity * 0.45);
