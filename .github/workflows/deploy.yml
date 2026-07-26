@@ -42,20 +42,49 @@ jobs:
         run: |
           set -euo pipefail
           site="https://candy-world.vemo.org"
-          page_csp="$(curl -sSfI "$site/" | tr -d '\r' | grep -i '^content-security-policy:' || true)"
+
+          # A deployment is not routable the instant wrangler returns, and a
+          # path that is brand new in this release 404s for a few seconds
+          # longer than one that already existed. Wait for each asset to be
+          # served before asserting anything about it, so a slow rollout is not
+          # reported as a broken deploy.
+          wait_for() {
+            local path="$1" code=000 attempt
+            for attempt in $(seq 1 30); do
+              code="$(curl -sS -o /dev/null -w '%{http_code}' "$site$path" || echo 000)"
+              if [ "$code" = "200" ]; then
+                echo "ok $path"
+                return 0
+              fi
+              sleep 5
+            done
+            echo "::error::$path is not being served (last status $code)"
+            return 1
+          }
+
+          for asset in / /sw.js /manifest.webmanifest /icons/icon-192.png /icons/icon-512.png /icons/apple-touch-icon.png; do
+            wait_for "$asset" || exit 1
+          done
+
+          # Headers are only read once the asset is confirmed present, and
+          # deliberately without curl --fail: a failed request still prints the
+          # response headers, and an error page carries the site-wide policy —
+          # which would blame the wrong thing for a plain 404.
+          csp_of() {
+            curl -sSI "$site$1" | tr -d '\r' | grep -i '^content-security-policy:' || true
+          }
+
+          page_csp="$(csp_of /)"
           case "$page_csp" in
             *"connect-src 'none'"*) echo "page CSP locked down" ;;
-            *) echo "::error::the page must keep connect-src 'none'; got: $page_csp"; exit 1 ;;
+            *) echo "::error::the page must keep connect-src 'none'; got: ${page_csp:-(no CSP header)}"; exit 1 ;;
           esac
+
           # The service worker is the one path allowed to reach the network. If
           # the global policy leaks onto it, its fetches are blocked and offline
           # play silently stops working — so fail the deploy instead.
-          worker_csp="$(curl -sSfI "$site/sw.js" | tr -d '\r' | grep -i '^content-security-policy:' || true)"
+          worker_csp="$(csp_of /sw.js)"
           case "$worker_csp" in
             *"connect-src 'none'"*) echo "::error::/sw.js inherited connect-src 'none'; offline caching would be blocked"; exit 1 ;;
             *) echo "service worker may fetch: ${worker_csp:-(no CSP header)}" ;;
           esac
-          for asset in /sw.js /manifest.webmanifest /icons/icon-192.png /icons/icon-512.png /icons/apple-touch-icon.png; do
-            curl -sSf -o /dev/null "$site$asset" || { echo "::error::$asset is not being served"; exit 1; }
-            echo "ok $asset"
-          done

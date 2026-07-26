@@ -49,6 +49,26 @@ The worker still cannot reach any other origin, and the page keeps
 if this ever stops behaving as documented the deploy fails loudly instead of
 quietly shipping a game that cannot work offline.
 
+Cloudflare stores a rule's sets and unsets as two separate collections, so the
+order of the lines inside the block does not matter — what matters is that the
+unset is applied first at request time. Confirmed against Cloudflare's own
+local runtime (Wrangler 4.114.0): `/sw.js` comes back with exactly one
+`Content-Security-Policy` header carrying `connect-src 'self'`, and still
+inherits `Cache-Control`, `Referrer-Policy`, and `X-Content-Type-Options` from
+the `/*` rule. To re-check after a Wrangler upgrade, serve the deployable files
+locally and read the headers back:
+
+```sh
+npx --yes wrangler@4 dev --port 8788
+curl -sSI http://127.0.0.1:8788/       | grep -i content-security-policy  # connect-src 'none'
+curl -sSI http://127.0.0.1:8788/sw.js  | grep -i content-security-policy  # connect-src 'self'
+```
+
+Point `assets.directory` at a copy of the deployable files rather than the
+repository root: Wrangler writes its `.wrangler` state beside the config, and
+if that lands inside the watched asset directory the dev server reloads in a
+loop.
+
 If you change the app shell, bump `CACHE_VERSION` in `sw.js` and keep its
 `APP_SHELL` list in step with the `?v=` query strings in `index.html`. A test
 (`test/pwa-install.test.js`) fails if the two drift apart.
