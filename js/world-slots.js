@@ -1,17 +1,48 @@
 'use strict';
 
+let worldSlotSummaryRequest=0;
 async function refreshWorldSlotSummary(){
-    const valid=hasValidLocalSave()||!!await CandyDB.read(SAVE_KEY);
+    const request=++worldSlotSummaryRequest,key=SAVE_KEY;
+    let valid=hasValidLocalSave(key);
+    if(!valid){
+        try{
+            const raw=await CandyDB.read(key);
+            valid=!!(CandyCore.isSafeSavePayload(raw)&&normalizeSave(JSON.parse(raw),createSaveDiagnostics()));
+        }catch(error){console.warn('Checkpoint save validation failed:',error);}
+    }
+    if(request!==worldSlotSummaryRequest||key!==SAVE_KEY)return false;
     document.getElementById('continue-world').hidden=!valid;
-    document.getElementById('save-summary').textContent=document.documentElement.dataset.saveRecovery==='previous-checkpoint'?'Recovered the previous complete checkpoint; your world is ready.':valid?'A valid Candy World save is ready in this slot.':'This world slot is empty.';
+    document.getElementById('save-summary').textContent=valid&&document.documentElement.dataset.saveRecovery==='previous-checkpoint'?'Recovered the previous complete checkpoint; your world is ready.':valid?'A valid Candy World save is ready in this slot.':'This world slot is empty.';
+    return valid;
 }
 
 async function readWorldRaw(key){
-    try{const local=localStorage.getItem(key);if(local)return local;}catch(error){console.warn('Local save read failed; trying checkpoint storage:',error);}
-    return await CandyDB.read(key);
+    let local=null,backup=null,legacy=null,indexed=null;
+    try{local=localStorage.getItem(key);backup=localStorage.getItem(key+'-backup');if(isLegacyWorldKey(key))legacy=localStorage.getItem(LEGACY_SAVE_KEY);}catch(error){console.warn('Local save read failed; trying checkpoint storage:',error);}
+    try{indexed=await CandyDB.read(key);}catch(error){console.warn('Checkpoint save read failed:',error);}
+    const candidates=[];
+    for(const [source,raw] of [['primary',local],['backup',backup],['legacy',legacy],['indexeddb',indexed]]){
+        if(!CandyCore.isSafeSavePayload(raw))continue;
+        try{
+            const save=normalizeSave(JSON.parse(raw),createSaveDiagnostics());
+            if(!save)continue;
+            const serialized=JSON.stringify(save);
+            if(CandyCore.isSafeSavePayload(serialized))candidates.push({source,raw:serialized,save});
+        }catch{}
+    }
+    return CandyCore.selectNewestSave(candidates)?.raw||null;
 }
 
-async function readActiveWorldRaw(){return await readWorldRaw(SAVE_KEY);}
+function prepareWorldTransfer(raw,slot,minimumSavedAt=0){
+    if(!CandyCore.isSafeSavePayload(raw))throw new Error('Save file is empty or exceeds the storage limit');
+    const clean=normalizeSave(JSON.parse(raw),createSaveDiagnostics());
+    if(!clean)throw new Error('Unsupported or unsafe save');
+    clean.savedAt=createSaveTimestamp(Math.max(Number(clean.savedAt)||0,Number(minimumSavedAt)||0));
+    clean.worldSlot=CandyCore.normalizeWorldSlot(slot);
+    const serialized=JSON.stringify(clean);
+    if(!CandyCore.isSafeSavePayload(serialized))throw new Error('Sanitized save exceeds the storage limit');
+    return serialized;
+}
 
 function initializeWorldSlotPicker(){
     const picker=document.getElementById('world-slot');picker.value=ACTIVE_WORLD_SLOT;
@@ -75,26 +106,40 @@ function initializeWorldSlotPicker(){
         });
         return;
     }
-    picker.addEventListener('change',()=>{selectWorldSlot(picker.value);refreshWorldSlotSummary();});
+    picker.addEventListener('change',()=>{if(game.worldStarted||game.worldSlotOperationPending){picker.value=ACTIVE_WORLD_SLOT;return;}selectWorldSlot(picker.value);refreshWorldSlotSummary();});
     document.getElementById('delete-world').addEventListener('click',async()=>{
-        if(!hasValidLocalSave()&&!await CandyDB.read(SAVE_KEY))return;
-        if(!window.confirm('Delete this world slot? This cannot be undone unless you exported it.'))return;
-        localStorage.removeItem(SAVE_KEY);localStorage.removeItem(SAVE_BACKUP_KEY);await CandyDB.remove(SAVE_KEY);refreshWorldSlotSummary();
+        if(game.worldStarted||game.worldSlotOperationPending)return;
+        game.worldSlotOperationPending=true;
+        const slot=ACTIVE_WORLD_SLOT,key=SAVE_KEY;
+        try{
+            if(!await hasDurableWorldSave(key))return;
+            if(!window.confirm('Delete World '+slot.slice(-1)+'? This cannot be undone unless you exported it.'))return;
+            await clearDurableWorld(key);
+            if(key===SAVE_KEY)await refreshWorldSlotSummary();
+        }catch(error){
+            if(key===SAVE_KEY)document.getElementById('save-summary').textContent='Delete failed: '+error.message;
+        }finally{game.worldSlotOperationPending=false;}
     });
     document.getElementById('duplicate-world').addEventListener('click',async()=>{
         const status=document.getElementById('save-summary');
+        if(game.worldStarted||game.worldSlotOperationPending)return;
+        game.worldSlotOperationPending=true;
+        const sourceSlot=ACTIVE_WORLD_SLOT,sourceKey=SAVE_KEY;
         try{
-            const raw=await readActiveWorldRaw();if(!raw)return;
-            const current=Number(ACTIVE_WORLD_SLOT.slice(-1)),target='slot-'+(current%3+1),targetKey=saveKeyForSlot(target);
-            if(await readWorldRaw(targetKey)&&!window.confirm('Replace World '+target.slice(-1)+' with this duplicate?'))return;
-            const result=await writeSaveToDurableBackends(targetKey,raw);
-            status.textContent=result.ok?'Duplicated into World '+target.slice(-1)+'.':'Duplicate failed: no durable storage backend accepted the save.';
-        }catch(error){status.textContent='Duplicate failed: '+error.message;}
+            const raw=await readWorldRaw(sourceKey);if(!raw)return;
+            const current=Number(sourceSlot.slice(-1)),target='slot-'+(current%3+1),targetKey=saveKeyForSlot(target);
+            const targetRaw=await readWorldRaw(targetKey);
+            if(targetRaw&&!window.confirm('Replace World '+target.slice(-1)+' with this duplicate?'))return;
+            const targetSavedAt=targetRaw?Number(JSON.parse(targetRaw).savedAt)||0:0;
+            const result=await writeSaveToDurableBackends(targetKey,prepareWorldTransfer(raw,target,targetSavedAt));
+            if(sourceKey===SAVE_KEY)status.textContent=result.ok?'Duplicated into World '+target.slice(-1)+'.':'Duplicate failed: no durable storage backend accepted the save.';
+        }catch(error){if(sourceKey===SAVE_KEY)status.textContent='Duplicate failed: '+error.message;}
+        finally{game.worldSlotOperationPending=false;}
     });
     document.getElementById('export-world').addEventListener('click',async()=>{
-        const raw=await readActiveWorldRaw();if(!raw)return;const blob=new Blob([raw],{type:'application/json'}),link=document.createElement('a');
-        link.href=URL.createObjectURL(blob);link.download=(game.worldName||ACTIVE_WORLD_SLOT).replace(/[^a-z0-9_-]+/gi,'-')+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+        const slot=ACTIVE_WORLD_SLOT,key=SAVE_KEY,raw=await readWorldRaw(key);if(!raw)return;const save=JSON.parse(raw),blob=new Blob([raw],{type:'application/json'}),link=document.createElement('a');
+        link.href=URL.createObjectURL(blob);link.download=(save.worldName||slot).replace(/[^a-z0-9_-]+/gi,'-')+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
     });
     const input=document.getElementById('import-world-file');document.getElementById('import-world').addEventListener('click',()=>input.click());
-    input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;try{const raw=await file.text(),parsed=JSON.parse(raw),clean=normalizeSave(parsed,createSaveDiagnostics());if(!clean)throw new Error('Unsupported or unsafe save');const serialized=JSON.stringify(clean),result=await writeSaveToDurableBackends(SAVE_KEY,serialized);if(!result.ok)throw new Error('No durable storage backend accepted the save');await refreshWorldSlotSummary();document.getElementById('save-summary').textContent='Imported world safely.';}catch(error){document.getElementById('save-summary').textContent='Import rejected: '+error.message;}finally{input.value='';}});
+    input.addEventListener('change',async()=>{const file=input.files?.[0];if(!file)return;const slot=ACTIVE_WORLD_SLOT,key=SAVE_KEY;if(game.worldStarted||game.worldSlotOperationPending){input.value='';return;}game.worldSlotOperationPending=true;try{if(file.size>CandyCore.MAX_SAVE_TEXT_LENGTH)throw new Error('Save file exceeds the 16 MiB import limit');const existingRaw=await readWorldRaw(key),hasExisting=!!existingRaw||await hasDurableWorldSave(key);if(hasExisting&&!window.confirm('Replace World '+slot.slice(-1)+' with the imported save?'))return;const existingSavedAt=existingRaw?Number(JSON.parse(existingRaw).savedAt)||0:0;const serialized=prepareWorldTransfer(await file.text(),slot,existingSavedAt);const result=await writeSaveToDurableBackends(key,serialized);if(!result.ok)throw new Error('No durable storage backend accepted the save');if(key===SAVE_KEY){loadedSave=null;loadedSaveSource=null;saveLoadAttempted=false;await refreshWorldSlotSummary();document.getElementById('save-summary').textContent='Imported world safely.';}}catch(error){if(key===SAVE_KEY)document.getElementById('save-summary').textContent='Import rejected: '+error.message;}finally{game.worldSlotOperationPending=false;input.value='';}});
 }

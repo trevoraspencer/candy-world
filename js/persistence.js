@@ -1,13 +1,22 @@
 'use strict';
 
 const EVIDENCE_SLOT=new URLSearchParams(location.search).get('evidenceSlot');
-let ACTIVE_WORLD_SLOT=localStorage.getItem('candy-world-active-slot')||'slot-1';
-function saveKeyForSlot(slot){return slot==='slot-1'?'candy-world-save-v2':'candy-world-save-v2-'+slot;}
+function readInitialWorldSlot(){try{return CandyCore.normalizeWorldSlot(localStorage.getItem('candy-world-active-slot'));}catch{return 'slot-1';}}
+let ACTIVE_WORLD_SLOT=readInitialWorldSlot();
+function saveKeyForSlot(slot){const normalized=CandyCore.normalizeWorldSlot(slot);return normalized==='slot-1'?'candy-world-save-v2':'candy-world-save-v2-'+normalized;}
 let SAVE_KEY=EVIDENCE_SLOT?'candy-world-evidence-'+EVIDENCE_SLOT.replace(/[^a-z0-9_-]/gi,'').slice(0,24):saveKeyForSlot(ACTIVE_WORLD_SLOT),SAVE_BACKUP_KEY=SAVE_KEY+'-backup';
-function selectWorldSlot(slot){if(!/^slot-[1-3]$/.test(slot))return false;ACTIVE_WORLD_SLOT=slot;SAVE_KEY=saveKeyForSlot(slot);SAVE_BACKUP_KEY=SAVE_KEY+'-backup';game.worldSlot=slot;localStorage.setItem('candy-world-active-slot',slot);loadedSave=null;preloadedSave=null;saveLoadAttempted=false;return true;}
+game.worldSlot=ACTIVE_WORLD_SLOT;
+function selectWorldSlot(slot){if(CandyCore.normalizeWorldSlot(slot)!==slot)return false;ACTIVE_WORLD_SLOT=slot;SAVE_KEY=saveKeyForSlot(slot);SAVE_BACKUP_KEY=SAVE_KEY+'-backup';game.worldSlot=slot;try{localStorage.setItem('candy-world-active-slot',slot);}catch{}loadedSave=null;loadedSaveSource=null;saveLoadAttempted=false;lastSaveTimestamp=0;return true;}
 // Older builds stored the save under this accidental all-asterisks key.
 // loadSavedGame() migrates it to SAVE_KEY once, so existing saves survive.
 const LEGACY_SAVE_KEY = '***********************';
+const PRIMARY_WORLD_SAVE_KEY=saveKeyForSlot('slot-1');
+function isLegacyWorldKey(key){return key===PRIMARY_WORLD_SAVE_KEY;}
+function localSaveKeysForWorld(key){
+    const keys=[[key,'primary'],[key+'-backup','backup']];
+    if(isLegacyWorldKey(key))keys.push([LEGACY_SAVE_KEY,'legacy']);
+    return keys;
+}
 const CURRENT_SAVE_VERSION = 4;
 const MAX_SAVED_BLOCK_EDITS = 300000;
 const MAX_SAVED_PETS = 80;
@@ -19,7 +28,59 @@ let loadedSaveSource = null;
 let saveLoadAttempted = false;
 let saveDirty = false;
 let saveDirtyVersion = 0;
+let lastSaveTimestamp = 0;
 // saveErrored is now game.saveErrored (initialized in state.js)
+
+function createSaveTimestamp(minimum=0){
+    const floor=Math.max(
+        Number.isFinite(lastSaveTimestamp)?lastSaveTimestamp:0,
+        Number.isFinite(minimum)?minimum:0
+    );
+    const next=floor>=Number.MAX_SAFE_INTEGER
+        ? Number.MAX_SAFE_INTEGER
+        : Math.max(Date.now(),Math.floor(floor)+1);
+    lastSaveTimestamp=next;
+    return next;
+}
+
+async function hasDurableWorldSave(key=SAVE_KEY) {
+    try {
+        for(const [localKey] of localSaveKeysForWorld(key)){
+            if(localStorage.getItem(localKey)!==null)return true;
+        }
+    } catch {}
+    try {
+        return !!await CandyDB.read(key);
+    } catch {
+        return false;
+    }
+}
+
+async function clearDurableWorld(key=SAVE_KEY) {
+    const removed=await CandyDB.remove(key);
+    if(!removed)throw new Error('Checkpoint storage could not be cleared; no new world was created');
+    const localKeys=localSaveKeysForWorld(key).map(([localKey])=>localKey);
+    try {
+        for(const localKey of localKeys)localStorage.removeItem(localKey);
+        for(const localKey of localKeys)if(localStorage.getItem(localKey)!==null)throw new Error('save key remained after removal');
+    } catch(error) {
+        console.warn('Local save removal was unavailable:',error);
+        throw new Error('Local save storage could not be cleared; no new world was created');
+    }
+    if(key===SAVE_KEY){
+        clearTimeout(saveTimer);
+        saveTimer=null;
+        loadedSave=null;
+        loadedSaveSource=null;
+        saveLoadAttempted=false;
+        saveDirty=false;
+        saveDirtyVersion++;
+        lastSaveTimestamp=0;
+        game.saveErrored=false;
+        game.saveDiagnostics=null;
+    }
+    return true;
+}
 
 // --- Save format migration ---
 // Each migration function transforms a save from version N to version N+1.
@@ -118,7 +179,9 @@ function sanitizeInventorySlot(slot) {
 function sanitizeItemDrop(drop) {
     if(!isSaveObject(drop)||!Number.isFinite(drop.x)||!Number.isFinite(drop.y)||!Number.isFinite(drop.z))return null;
     const item=sanitizeInventorySlot(drop);if(!item)return null;
-    return {...item,x:clampNumber(drop.x,.5,WORLD_W-.5),y:clampNumber(drop.y,0,CHUNK_H-1),z:clampNumber(drop.z,.5,WORLD_D-.5),vx:0,vy:0,vz:0,age:Math.max(.4,Number(drop.age)||.4),spin:Number(drop.spin)||0};
+    const age=Number.isFinite(drop.age)?clampNumber(drop.age,.4,300):.4;
+    const spin=Number.isFinite(drop.spin)?((drop.spin%(Math.PI*2))+(Math.PI*2))%(Math.PI*2):0;
+    return {...item,x:clampNumber(drop.x,.5,WORLD_W-.5),y:clampNumber(drop.y,0,CHUNK_H-1),z:clampNumber(drop.z,.5,WORLD_D-.5),vx:0,vy:0,vz:0,age,spin};
 }
 
 function sanitizePetName(name, type) {
@@ -226,10 +289,12 @@ function sanitizeSavedBlocks(blocks, stats) {
 function sanitizeSavedPets(pets, stats) {
     const clean = [];
     const limit = Math.min(MAX_SAVED_PETS, game.MAX_MOBS || MAX_SAVED_PETS);
-    for(const petData of pets) {
+    const scanLimit=Math.min(pets.length,limit*4);
+    for(let index=0;index<scanLimit;index++) {
+        const petData=pets[index];
         if(clean.length >= limit) {
-            stats.petsDropped++;
-            continue;
+            stats.petsDropped+=pets.length-index;
+            break;
         }
         if(!isSaveObject(petData) ||
            !Number.isInteger(petData.type) ||
@@ -252,43 +317,60 @@ function sanitizeSavedPets(pets, stats) {
         pet.command=['follow','sit','wander'].includes(petData.command)?petData.command:'follow';pet.affection=clampNumber(Number(petData.affection)||0,0,100);
         clean.push(pet);
     }
+    if(pets.length>scanLimit&&clean.length<limit)stats.petsDropped+=pets.length-scanLimit;
     return clean;
 }
 
 function sanitizeVisitedBiomes(biomes, stats) {
     const clean = [];
-    for(const biome of biomes) {
+    const scanLimit=Math.min(biomes.length,256);
+    for(let index=0;index<scanLimit;index++) {
+        const biome=biomes[index];
         if(!Number.isInteger(biome) || biome < BIOME_FOREST || biome > BIOME_BEACH) {
             stats.visitedBiomesDropped++;
             continue;
         }
         if(!clean.includes(biome)) clean.push(biome);
     }
+    if(biomes.length>scanLimit)stats.visitedBiomesDropped+=biomes.length-scanLimit;
     return clean;
 }
 
 function sanitizeQuestSave(quests, stats) {
     if(!isSaveObject(quests)) return null;
     const clean = {};
-    for(const key in quests) {
-        if(!Object.prototype.hasOwnProperty.call(quests, key)) continue;
-        if(key === '_pendingRewards') continue;
+    const allowedQuestIds=typeof QUEST_DEFS==='object'&&Array.isArray(QUEST_DEFS)?QUEST_DEFS.map(quest=>quest.id):[];
+    for(const key of allowedQuestIds) {
         const saved = quests[key];
         if(!isSaveObject(saved)) continue;
         const q = {};
         if(Number.isFinite(saved.progress)) q.progress = Math.max(0, Math.floor(saved.progress));
         q.completed = !!saved.completed;
         if(Array.isArray(saved.craftedTreatTypes)) {
-            q.craftedTreatTypes = saved.craftedTreatTypes.slice(0, 16);
+            q.craftedTreatTypes = [];
+            for(let index=0;index<Math.min(saved.craftedTreatTypes.length,64)&&q.craftedTreatTypes.length<16;index++){
+                const value=saved.craftedTreatTypes[index];
+                if(Number.isInteger(value))q.craftedTreatTypes.push(value);
+            }
         }
-        if(Array.isArray(saved.unique))q.unique=saved.unique.slice(0,32);
+        if(Array.isArray(saved.unique)){
+            q.unique=[];
+            for(let index=0;index<Math.min(saved.unique.length,128)&&q.unique.length<32;index++){
+                const value=saved.unique[index];
+                if(Number.isInteger(value)||(typeof value==='string'&&value.length<=64))q.unique.push(value);
+            }
+        }
         q.discovered=!!saved.discovered;
         clean[key] = q;
     }
     if(Array.isArray(quests._pendingRewards)) {
         const pending = [];
         const limit = Math.min(quests._pendingRewards.length, MAX_SAVED_PENDING_REWARDS);
-        for(let i = 0; i < limit; i++) pending.push(quests._pendingRewards[i]);
+        for(let i = 0; i < limit; i++) {
+            const reward=typeof sanitizeQuestReward==='function'?sanitizeQuestReward(quests._pendingRewards[i]):null;
+            if(reward)pending.push(reward);
+            else stats.pendingRewardsTruncated++;
+        }
         if(quests._pendingRewards.length > limit) stats.pendingRewardsTruncated += quests._pendingRewards.length - limit;
         clean._pendingRewards = pending;
     }
@@ -314,7 +396,7 @@ function normalizeSave(save, diagnostics) {
     };
     let hasPayload = false;
 
-    if(Number.isFinite(migrated.savedAt)) clean.savedAt = Math.max(0, Math.floor(migrated.savedAt));
+    if(Number.isFinite(migrated.savedAt)) clean.savedAt = clampNumber(Math.floor(migrated.savedAt),0,Number.MAX_SAFE_INTEGER);
     clean.creativeMode = !!migrated.creativeMode;
     clean.generatorVersion=Number.isInteger(migrated.generatorVersion)?clampNumber(migrated.generatorVersion,1,2):1;
     clean.worldSeed=typeof migrated.worldSeed==='string'&&migrated.worldSeed.trim()?migrated.worldSeed.trim().slice(0,48):'legacy-candy-world';
@@ -328,18 +410,15 @@ function normalizeSave(save, diagnostics) {
             difficulty:validDifficulties.includes(migrated.worldRules.difficulty)?migrated.worldRules.difficulty:'gentle'
         };
     }
-    if(isSaveObject(migrated.weather)&&typeof migrated.weather.type==='string') {
+    const validWeather=['clear','sprinkles','sugar-snow','sherbet-mist','candy-storm'];
+    if(isSaveObject(migrated.weather)&&validWeather.includes(migrated.weather.type)) {
         clean.weather={type:migrated.weather.type,intensity:clampNumber(Number(migrated.weather.intensity)||0,0,1),scheduleIndex:Number.isInteger(migrated.weather.scheduleIndex)?migrated.weather.scheduleIndex:-1};
     }
     if(isSaveObject(migrated.settings)) {
-        clean.settings={};
-        for(const key of Object.keys(game.settings)) {
-            const value=migrated.settings[key];
-            if(typeof value===typeof game.settings[key]) clean.settings[key]=value;
-        }
+        clean.settings=CandyCore.sanitizeGameSettings(migrated.settings,game.settings);
     }
     if(isSaveObject(migrated.tutorial)) {
-        clean.tutorial={step:clampNumber(Math.floor(Number(migrated.tutorial.step)||0),0,7),dismissed:!!migrated.tutorial.dismissed,movementTime:0};
+        clean.tutorial=CandyCore.sanitizeTutorial(migrated.tutorial,game.tutorial);
     }
     if(isSaveObject(migrated.spawnPoint)&&Number.isFinite(migrated.spawnPoint.x)&&Number.isFinite(migrated.spawnPoint.y)&&Number.isFinite(migrated.spawnPoint.z)) {
         clean.spawnPoint={x:clampNumber(migrated.spawnPoint.x,.5,WORLD_W-.5),y:clampNumber(migrated.spawnPoint.y,1,CHUNK_H-1),z:clampNumber(migrated.spawnPoint.z,.5,WORLD_D-.5)};
@@ -349,12 +428,12 @@ function normalizeSave(save, diagnostics) {
         for(const record of migrated.blockEntities.slice(0,10000)) {
             if(!Array.isArray(record)||record.length!==2||typeof record[0]!=='string'||!isSaveObject(record[1])||!['oven','chest'].includes(record[1].type))continue;
             const coords=record[0].split(',').map(Number);if(coords.length!==3||!isWorldBlockCoord(coords[0],coords[1],coords[2]))continue;
-            const state=record[1];
-            if(state.type==='oven'){const oven={type:'oven',input:sanitizeInventorySlot(state.input),fuel:sanitizeInventorySlot(state.fuel),output:sanitizeInventorySlot(state.output),burnTime:clampNumber(Number(state.burnTime)||0,0,300),progress:clampNumber(Number(state.progress)||0,0,OVEN_SMELT_TIME),lit:!!state.lit,lastSimulationTime:clampNumber(Number(state.lastSimulationTime)||Date.now(),0,Date.now()+60000)};clean.blockEntities.push([record[0],oven]);}
-            else {const slots=new Array(27).fill(null);if(Array.isArray(state.slots))for(let i=0;i<27;i++)slots[i]=sanitizeInventorySlot(state.slots[i]);clean.blockEntities.push([record[0],{type:'chest',slots,structure:typeof state.structure==='string'?state.structure.slice(0,32):'',opened:!!state.opened}]);}
+            const state=record[1],key=blockEditKey(coords[0],coords[1],coords[2]);
+            if(state.type==='oven'){const oven={type:'oven',input:sanitizeInventorySlot(state.input),fuel:sanitizeInventorySlot(state.fuel),output:sanitizeInventorySlot(state.output),burnTime:clampNumber(Number(state.burnTime)||0,0,300),progress:clampNumber(Number(state.progress)||0,0,OVEN_SMELT_TIME),lit:!!state.lit,lastSimulationTime:clampNumber(Number(state.lastSimulationTime)||Date.now(),0,Date.now()+60000)};clean.blockEntities.push([key,oven]);}
+            else {const slots=new Array(27).fill(null);if(Array.isArray(state.slots))for(let i=0;i<27;i++)slots[i]=sanitizeInventorySlot(state.slots[i]);clean.blockEntities.push([key,{type:'chest',slots,structure:typeof state.structure==='string'?state.structure.slice(0,32):'',opened:!!state.opened}]);}
         }
     }
-    if(Array.isArray(migrated.blockStates)){clean.blockStates=[];for(const record of migrated.blockStates.slice(0,100000)){if(!Array.isArray(record)||record.length!==2||typeof record[0]!=='string'||!isSaveObject(record[1]))continue;const coords=record[0].split(',').map(Number);if(coords.length!==3||!isWorldBlockCoord(coords[0],coords[1],coords[2]))continue;const state=record[1];clean.blockStates.push([record[0],{facing:clampNumber(Math.floor(Number(state.facing)||0),0,3),open:!!state.open,text:typeof state.text==='string'?state.text.replace(/[<>]/g,'').slice(0,40):'',connections:clampNumber(Math.floor(Number(state.connections)||0),0,15),growth:clampNumber(Math.floor(Number(state.growth)||0),0,7),hydrated:!!state.hydrated,on:!!state.on,powered:!!state.powered,manualOn:state.manualOn!==false,delay:clampNumber(Math.floor(Number(state.delay)||4),1,20),pulseTick:Math.max(0,Math.floor(Number(state.pulseTick)||0)),pulseUntil:Math.max(0,Math.floor(Number(state.pulseUntil)||0)),note:clampNumber(Math.floor(Number(state.note)||0),0,7)}]);}}
+    if(Array.isArray(migrated.blockStates)){clean.blockStates=[];for(const record of migrated.blockStates.slice(0,100000)){if(!Array.isArray(record)||record.length!==2||typeof record[0]!=='string'||!isSaveObject(record[1]))continue;const coords=record[0].split(',').map(Number);if(coords.length!==3||!isWorldBlockCoord(coords[0],coords[1],coords[2]))continue;const state=record[1],key=blockEditKey(coords[0],coords[1],coords[2]);clean.blockStates.push([key,{facing:clampNumber(Math.floor(Number(state.facing)||0),0,3),open:!!state.open,text:typeof state.text==='string'?state.text.replace(/[<>]/g,'').slice(0,40):'',connections:clampNumber(Math.floor(Number(state.connections)||0),0,15),growth:clampNumber(Math.floor(Number(state.growth)||0),0,7),hydrated:!!state.hydrated,on:!!state.on,powered:!!state.powered,manualOn:state.manualOn!==false,delay:clampNumber(Math.floor(Number(state.delay)||4),1,20),pulseTick:0,pulseUntil:0,note:clampNumber(Math.floor(Number(state.note)||0),0,7)}]);}}
     if(Array.isArray(migrated.itemDrops)) {
         clean.itemDrops=[];
         for(const drop of migrated.itemDrops.slice(0,MAX_ITEM_DROPS)){const item=sanitizeItemDrop(drop);if(item)clean.itemDrops.push(item);}
@@ -421,6 +500,10 @@ function readSaveCandidate(key, source, diagnostics) {
         addSaveAttempt(diagnostics, source, 'missing');
         return null;
     }
+    if(!CandyCore.isSafeSavePayload(raw)) {
+        addSaveAttempt(diagnostics, source, 'too-large');
+        return null;
+    }
 
     let parsed;
     try {
@@ -430,14 +513,15 @@ function readSaveCandidate(key, source, diagnostics) {
         return null;
     }
 
-    const clean = normalizeSave(parsed, diagnostics);
+    const validationDiagnostics=createSaveDiagnostics();
+    const clean = normalizeSave(parsed, validationDiagnostics);
     if(!clean) {
         addSaveAttempt(diagnostics, source, 'invalid-schema');
         return null;
     }
 
     addSaveAttempt(diagnostics, source, 'loaded');
-    return { source, raw, save: clean };
+    return { source, raw, save: clean, diagnostics:validationDiagnostics };
 }
 
 function promoteRecoveredSave(candidate) {
@@ -476,13 +560,13 @@ function loadSavedGame() {
     saveLoadAttempted = true;
 
     const diagnostics = createSaveDiagnostics();
-    const selected =
-        readSaveCandidate(SAVE_KEY, 'primary', diagnostics) ||
-        readSaveCandidate(SAVE_BACKUP_KEY, 'backup', diagnostics) ||
-        readSaveCandidate(LEGACY_SAVE_KEY, 'legacy', diagnostics);
+    const candidates=localSaveKeysForWorld(SAVE_KEY).map(([key,source])=>readSaveCandidate(key,source,diagnostics));
+    const selected=CandyCore.selectNewestSave(candidates);
     if(selected) {
         loadedSave = selected.save;
         loadedSaveSource = selected.source;
+        if(Number.isFinite(selected.save.savedAt))lastSaveTimestamp=Math.max(lastSaveTimestamp,selected.save.savedAt);
+        if(selected.diagnostics)mergeSanitizeStats(diagnostics,selected.diagnostics);
         diagnostics.loaded = true;
         diagnostics.source = selected.source;
         if(selected.source !== 'primary') diagnostics.recoveredFrom = 'primary';
@@ -495,7 +579,35 @@ function loadSavedGame() {
     return loadedSave;
 }
 
-async function loadSavedGameAsync(){const local=loadSavedGame();if(local)return local;try{const raw=await CandyDB.read(SAVE_KEY);if(!raw)return null;const parsed=normalizeSave(JSON.parse(raw),createSaveDiagnostics());if(parsed){loadedSave=parsed;loadedSaveSource='indexeddb';return parsed;}}catch(error){console.warn('IndexedDB recovery failed:',error);}return null;}
+async function loadSavedGameAsync(){
+    const local=loadSavedGame(),localSource=loadedSaveSource;
+    let indexed=null,indexedDiagnostics=null;
+    try{
+        const raw=await CandyDB.read(SAVE_KEY);
+        if(raw&&CandyCore.isSafeSavePayload(raw)){
+            indexedDiagnostics=createSaveDiagnostics();
+            indexed=normalizeSave(JSON.parse(raw),indexedDiagnostics);
+        }
+    }catch(error){console.warn('IndexedDB recovery failed:',error);}
+    const selected=CandyCore.selectNewestSave([
+        local?{source:localSource||'primary',save:local}:null,
+        indexed?{source:'indexeddb',save:indexed}:null
+    ]);
+    if(!selected)return null;
+    loadedSave=selected.save;
+    loadedSaveSource=selected.source;
+    if(Number.isFinite(selected.save.savedAt))lastSaveTimestamp=Math.max(lastSaveTimestamp,selected.save.savedAt);
+    if(selected.source==='indexeddb'){
+        if(indexedDiagnostics){
+            indexedDiagnostics.loaded=true;
+            indexedDiagnostics.source='indexeddb';
+            indexedDiagnostics.recoveredFrom=local?'older local save':'primary';
+            publishSaveDiagnostics(indexedDiagnostics);
+        }
+        promoteRecoveredSave(selected);
+    }
+    return loadedSave;
+}
 
 function applySavedBlocks() {
     if(!loadedSave) loadSavedGame();
@@ -719,7 +831,7 @@ function serializeRecipeGuide() {
     return typeof sanitizeRecipeGuide === 'function' ? sanitizeRecipeGuide(game.recipeGuide) : null;
 }
 function serializeBlockEntities(){return Array.from(game.blockEntities.entries()).map(([key,state])=>state.type==='chest'?[key,{type:'chest',slots:state.slots.map(slot=>slot?{...slot}:null),structure:state.structure||'',opened:!!state.opened}]:[key,{type:state.type,input:state.input?{...state.input}:null,fuel:state.fuel?{...state.fuel}:null,output:state.output?{...state.output}:null,burnTime:state.burnTime||0,progress:state.progress||0,lit:!!state.lit,lastSimulationTime:state.lastSimulationTime||Date.now()}]);}
-function serializeBlockStates(){return Array.from(game.blockStates.entries()).map(([key,state])=>[key,{facing:state.facing||0,open:!!state.open,text:String(state.text||'').replace(/[<>]/g,'').slice(0,40),connections:state.connections||0,growth:state.growth||0,hydrated:!!state.hydrated,on:!!state.on,powered:!!state.powered,manualOn:state.manualOn!==false,delay:state.delay||4,pulseTick:state.pulseTick||0,pulseUntil:state.pulseUntil||0,note:state.note||0}]);}
+function serializeBlockStates(){return Array.from(game.blockStates.entries()).map(([key,state])=>[key,{facing:state.facing||0,open:!!state.open,text:String(state.text||'').replace(/[<>]/g,'').slice(0,40),connections:state.connections||0,growth:state.growth||0,hydrated:!!state.hydrated,on:!!state.on,powered:!!state.powered,manualOn:state.manualOn!==false,delay:state.delay||4,pulseTick:0,pulseUntil:0,note:state.note||0}]);}
 function serializeItemDrops(){return game.itemDrops.slice(0,MAX_ITEM_DROPS).map(drop=>Object.assign({id:drop.id,count:drop.count,x:drop.x,y:drop.y,z:drop.z,age:drop.age,spin:drop.spin},Number.isFinite(drop.durability)?{durability:drop.durability}:{}));}
 
 function buildSaveData() {
@@ -728,7 +840,7 @@ function buildSaveData() {
         schemaVersion: CURRENT_SAVE_VERSION,
         generatorVersion: game.generatorVersion,
         worldSeed:game.worldSeed,worldName:game.worldName,worldSlot:game.worldSlot,
-        savedAt: Date.now(),
+        savedAt: createSaveTimestamp(),
         creativeMode: game.creativeMode,
         worldRules: { mode:game.worldMode, difficulty:game.difficulty },
         settings: { ...game.settings },
@@ -799,6 +911,12 @@ function saveGameNow() {
         console.warn('Failed to serialize save game:', err);
         saveDirty = true;
         game.saveErrored = true;
+        return;
+    }
+    if(!CandyCore.isSafeSavePayload(serialized)){
+        console.warn('Save game exceeds the 16 MiB safety limit and was not written.');
+        saveDirty=true;
+        game.saveErrored=true;
         return;
     }
 

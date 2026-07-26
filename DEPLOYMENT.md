@@ -16,7 +16,7 @@ for a new deployment.
 | --- | --- |
 | [`wrangler.jsonc`](./wrangler.jsonc) | Names the Worker, selects the asset directory, and attaches the custom domain. |
 | [`.assetsignore`](./.assetsignore) | Excludes repository metadata, tests, evidence, documentation, and deployment configuration from the public asset manifest. |
-| [`_headers`](./_headers) | Applies `Cache-Control: no-cache` so browsers revalidate assets by ETag instead of keeping stale game code. |
+| [`_headers`](./_headers) | Applies ETag revalidation plus CSP, transport, framing, MIME-sniffing, referrer, cross-origin, and browser-permission protections. |
 | [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) | Deploys on pushes to `main` using GitHub Actions and Wrangler 4. |
 
 The workflow runs Wrangler from `.github/`. The Wrangler Action may install
@@ -159,8 +159,9 @@ The workflow:
 - runs only for pushes to `main`;
 - has read-only repository-content permission;
 - cancels an older production run if a newer push arrives;
-- pins `cloudflare/wrangler-action` to major version 3;
-- installs Wrangler major version 4;
+- pins `cloudflare/wrangler-action` and the other Actions to immutable commit SHAs;
+- installs an exact Wrangler 4 release;
+- checks JavaScript syntax and runs the full Node test suite before deployment;
 - runs `wrangler deploy --config ../wrangler.jsonc --strict`; and
 - uses the two repository secrets for non-interactive authentication.
 
@@ -191,6 +192,8 @@ curl -sI https://game.example.com/js/main.js
 ```text
 HTTP/2 200
 Cache-Control: no-cache
+Content-Security-Policy: default-src 'self'; ...
+Strict-Transport-Security: max-age=31536000
 ETag: "..."
 ```
 

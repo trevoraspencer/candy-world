@@ -272,6 +272,70 @@
     }
     function compactBlockEdit(existingEdits,key,blockId,baselineBlockId){const next=new Map(existingEdits||[]);if(blockId===baselineBlockId)next.delete(key);else next.set(key,blockId);return next;}
     function selectCheckpoint(manifest,records,validator){if(!manifest||typeof manifest!=='object')return null;const valid=typeof validator==='function'?validator:value=>typeof value==='string';for(const generation of [manifest.active,manifest.previous]){if(!generation)continue;const record=records instanceof Map?records.get(generation):records&&records[generation];if(record&&valid(record.payload))return{generation,payload:record.payload,recovered:generation!==manifest.active};}return null;}
+    const MAX_SAVE_TEXT_LENGTH=16*1024*1024;
+    function isSafeSavePayload(payload){return typeof payload==='string'&&payload.length>0&&payload.length<=MAX_SAVE_TEXT_LENGTH;}
+    function normalizeWorldSlot(value){return /^slot-[1-3]$/.test(value)?value:'slot-1';}
+    function selectNewestSave(candidates){
+        let selected=null,selectedTime=-1;
+        for(const candidate of candidates||[]){
+            if(!candidate||!candidate.save||typeof candidate.save!=='object'||Array.isArray(candidate.save))continue;
+            const savedAt=Number.isFinite(candidate.save.savedAt)?Math.max(0,candidate.save.savedAt):0;
+            if(!selected||savedAt>selectedTime){selected=candidate;selectedTime=savedAt;}
+        }
+        return selected;
+    }
+    function assembleSplitCheckpoint(metaRecord,partRecords,partNames){
+        if(!metaRecord||!metaRecord.value||typeof metaRecord.value!=='object'||Array.isArray(metaRecord.value))return null;
+        const document={...metaRecord.value};
+        for(const part of partNames||[]){
+            const record=partRecords instanceof Map?partRecords.get(part):partRecords&&partRecords[part];
+            if(!record||!Array.isArray(record.value))return null;
+            document[part]=record.value;
+        }
+        return document;
+    }
+    const NUMERIC_SETTING_LIMITS=Object.freeze({
+        renderScale:[.5,1],
+        maxDevicePixelRatio:[1,2],
+        fov:[55,95],
+        viewDistance:[3,5],
+        hudScale:[.75,2],
+        viewBob:[0,1],
+        cameraShake:[0,1],
+        particleIntensity:[0,1],
+        flashingIntensity:[0,1],
+        mouseSensitivity:[.0008,.006],
+        masterVolume:[0,1],
+        effectsVolume:[0,1],
+        ambienceVolume:[0,1]
+    });
+    const BOOLEAN_SETTINGS=new Set(['reducedMotion','flashing']);
+    function sanitizeGameSettings(input,defaults){
+        const clean={...(defaults&&typeof defaults==='object'?defaults:{})};
+        if(!input||typeof input!=='object'||Array.isArray(input))return clean;
+        for(const key of BOOLEAN_SETTINGS)if(typeof input[key]==='boolean'&&Object.prototype.hasOwnProperty.call(clean,key))clean[key]=input[key];
+        for(const [key,[min,max]] of Object.entries(NUMERIC_SETTING_LIMITS)){
+            if(Object.prototype.hasOwnProperty.call(clean,key)&&Number.isFinite(input[key]))clean[key]=Math.max(min,Math.min(max,input[key]));
+        }
+        return clean;
+    }
+    function sanitizeKeyBindings(input,defaults,allowed){
+        const clean={...(defaults&&typeof defaults==='object'?defaults:{})};
+        if(!input||typeof input!=='object'||Array.isArray(input))return clean;
+        for(const key of Object.keys(clean)){
+            const choices=allowed&&allowed[key];
+            if(Array.isArray(choices)&&choices.includes(input[key]))clean[key]=input[key];
+        }
+        return clean;
+    }
+    function sanitizeTutorial(input,defaults){
+        const clean={...(defaults&&typeof defaults==='object'?defaults:{step:0,dismissed:false,movementTime:0})};
+        if(!input||typeof input!=='object'||Array.isArray(input))return clean;
+        if(Number.isFinite(input.step))clean.step=Math.max(0,Math.min(7,Math.floor(input.step)));
+        if(typeof input.dismissed==='boolean')clean.dismissed=input.dismissed;
+        if(Number.isFinite(input.movementTime))clean.movementTime=Math.max(0,Math.min(1,input.movementTime));
+        return clean;
+    }
     function transferBetween(sourceSlots,destinationSlots,sourceIndex,getMaxStack){const source=cloneSlots(sourceSlots),destination=cloneSlots(destinationSlots),stack=source[sourceIndex];if(!stack)return{ok:false,source:cloneSlots(sourceSlots),destination:cloneSlots(destinationSlots),moved:0};let remaining=stack.count,max=Math.max(1,(getMaxStack||(()=>64))(stack.id)||1);for(const slot of destination){if(!slot||slot.id!==stack.id||!stackMetadataMatches(slot,stack)||slot.count>=max)continue;const amount=Math.min(remaining,max-slot.count);slot.count+=amount;remaining-=amount;if(!remaining)break;}for(let i=0;i<destination.length&&remaining;i++){if(destination[i])continue;const amount=Math.min(remaining,max);destination[i]=Object.assign({id:stack.id,count:amount},Number.isFinite(stack.durability)?{durability:stack.durability}:{});remaining-=amount;}const moved=stack.count-remaining;source[sourceIndex]=remaining?Object.assign({id:stack.id,count:remaining},Number.isFinite(stack.durability)?{durability:stack.durability}:{}):null;return{ok:moved>0,source,destination,moved};}
     function computeMotionSubsteps(dx,dy,dz,maxDistance){const limit=Math.max(.01,Number(maxDistance)||.25),steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx||0),Math.abs(dy||0),Math.abs(dz||0))/limit));return{steps,dx:(dx||0)/steps,dy:(dy||0)/steps,dz:(dz||0)/steps};}
     function distributeStack(slots,cursor,indices,getMaxStack){const next=cloneSlots(slots),held=cursor&&Number.isInteger(cursor.id)&&cursor.count>0?{...cursor}:null;if(!held)return{slots:next,cursor:null,moved:0};const unique=[...new Set(indices||[])].filter(index=>Number.isInteger(index)&&index>=0&&index<next.length),max=Math.max(1,(getMaxStack||(()=>64))(held.id)||1);let moved=0,progress=true;while(held.count>0&&progress){progress=false;for(const index of unique){const slot=next[index];if(slot&&(slot.id!==held.id||!stackMetadataMatches(slot,held)||slot.count>=max))continue;if(slot)slot.count++;else next[index]=Object.assign({id:held.id,count:1},Number.isFinite(held.durability)?{durability:held.durability}:{});held.count--;moved++;progress=true;if(!held.count)break;}}return{slots:next,cursor:held.count?held:null,moved};}
@@ -324,6 +388,14 @@
         planChunkRing,
         compactBlockEdit,
         selectCheckpoint,
+        MAX_SAVE_TEXT_LENGTH,
+        isSafeSavePayload,
+        normalizeWorldSlot,
+        selectNewestSave,
+        assembleSplitCheckpoint,
+        sanitizeGameSettings,
+        sanitizeKeyBindings,
+        sanitizeTutorial,
         transferBetween,
         computeMotionSubsteps,
         distributeStack,

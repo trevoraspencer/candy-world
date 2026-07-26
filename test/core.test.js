@@ -256,6 +256,71 @@ test('checkpoint selection falls back to the previous complete generation', () =
     assert.equal(Core.selectCheckpoint({active:'a'},records,validator),null);
 });
 
+test('split checkpoints require every declared part',()=>{
+    const parts=['blocks','entities'],records=new Map([
+        ['blocks',{value:[[1,2,3,4]]}],
+        ['entities',{value:[]}]
+    ]);
+    assert.deepEqual(
+        Core.assembleSplitCheckpoint({value:{version:4}},records,parts),
+        {version:4,blocks:[[1,2,3,4]],entities:[]}
+    );
+    records.delete('entities');
+    assert.equal(Core.assembleSplitCheckpoint({value:{version:4}},records,parts),null);
+});
+
+test('newest valid save wins across durable backends',()=>{
+    const local={source:'primary',save:{version:4,savedAt:100}};
+    const indexed={source:'indexeddb',save:{version:4,savedAt:200}};
+    assert.equal(Core.selectNewestSave([local,indexed]),indexed);
+    assert.equal(Core.selectNewestSave([indexed,local]),indexed);
+    assert.equal(Core.selectNewestSave([local,{source:'bad',save:null}]),local);
+    assert.equal(Core.selectNewestSave([]),null);
+});
+
+test('save payloads and world slots are bounded before parsing or key construction',()=>{
+    assert.equal(Core.isSafeSavePayload('{"version":4}'),true);
+    assert.equal(Core.isSafeSavePayload(''),false);
+    assert.equal(Core.isSafeSavePayload('x'.repeat(Core.MAX_SAVE_TEXT_LENGTH+1)),false);
+    assert.equal(Core.normalizeWorldSlot('slot-3'),'slot-3');
+    assert.equal(Core.normalizeWorldSlot('../other-key'),'slot-1');
+});
+
+test('persisted settings, controls, and tutorial state are type- and range-safe',()=>{
+    const defaults={
+        renderScale:1,maxDevicePixelRatio:2,fov:70,viewDistance:4,hudScale:1,
+        reducedMotion:false,viewBob:1,cameraShake:1,particleIntensity:1,
+        flashingIntensity:1,flashing:true,mouseSensitivity:.002,
+        masterVolume:.8,effectsVolume:.8,ambienceVolume:.6
+    };
+    const clean=Core.sanitizeGameSettings({
+        renderScale:-20,maxDevicePixelRatio:1e9,fov:Infinity,viewDistance:999,
+        hudScale:{},reducedMotion:'yes',flashing:false,masterVolume:-4,
+        effectsVolume:.25,ambienceVolume:99
+    },defaults);
+    assert.equal(clean.renderScale,.5);
+    assert.equal(clean.maxDevicePixelRatio,2);
+    assert.equal(clean.fov,70);
+    assert.equal(clean.viewDistance,5);
+    assert.equal(clean.hudScale,1);
+    assert.equal(clean.reducedMotion,false);
+    assert.equal(clean.flashing,false);
+    assert.equal(clean.masterVolume,0);
+    assert.equal(clean.effectsVolume,.25);
+    assert.equal(clean.ambienceVolume,1);
+
+    const bindings=Core.sanitizeKeyBindings(
+        {forward:'KeyI',back:'InjectedCode'},
+        {forward:'KeyW',back:'KeyS'},
+        {forward:['KeyW','KeyI'],back:['KeyS','ArrowDown']}
+    );
+    assert.deepEqual(bindings,{forward:'KeyI',back:'KeyS'});
+    assert.deepEqual(
+        Core.sanitizeTutorial({step:999,dismissed:'yes',movementTime:-4},{step:0,dismissed:false,movementTime:0}),
+        {step:7,dismissed:false,movementTime:0}
+    );
+});
+
 test('an older asynchronous checkpoint cannot clear a newer dirty generation',()=>{
     assert.equal(Core.isCurrentSaveGeneration(4,4),true);
     assert.equal(Core.isCurrentSaveGeneration(4,5),false);

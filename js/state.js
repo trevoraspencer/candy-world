@@ -7,8 +7,8 @@ const BIOME_FOREST = 0, BIOME_MOUNTAINS = 1, BIOME_DEEP_DARK = 2, BIOME_PLAINS =
 const LEGACY_WORLD_CX=16,LEGACY_WORLD_CZ=16;
 const WORLD_CX = 128, WORLD_CZ = 128; // streamed 2048×2048 generator-v2 world
 const CHUNK_W = 16, CHUNK_H = 64, CHUNK_D = 16;
-const WORLD_W = WORLD_CX * CHUNK_W; // 256
-const WORLD_D = WORLD_CZ * CHUNK_D; // 256
+const WORLD_W = WORLD_CX * CHUNK_W; // 2048
+const WORLD_D = WORLD_CZ * CHUNK_D; // 2048
 const WATER_LEVEL = 20;
 
 // ====== GAME SINGLETON ======
@@ -33,6 +33,7 @@ const game = {
     projMatrix: null,
     worldLoaded: false,
     worldStarted: false,
+    worldSlotOperationPending: false,
     paused: true,
     worldMode: 'survival',
     difficulty: 'gentle',
@@ -197,11 +198,24 @@ const game = {
     tutorial: { step:0, dismissed:false, movementTime:0 }
 };
 
+const KEY_BINDING_CHOICES=Object.freeze({
+    forward:['KeyW','ArrowUp','KeyI'],
+    back:['KeyS','ArrowDown','KeyK'],
+    left:['KeyA','ArrowLeft','KeyJ'],
+    right:['KeyD','ArrowRight','KeyL'],
+    mine:['KeyR','KeyM','KeyX'],
+    place:['KeyF','KeyB','KeyV'],
+    inventory:['KeyE','KeyI','Tab'],
+    pets:['KeyP','KeyO','KeyU'],
+    quests:['KeyQ','KeyG','KeyY']
+});
+
 try {
-    const savedSettings=JSON.parse(localStorage.getItem('candy-world-settings-v1')||'null');
+    const rawSettings=localStorage.getItem('candy-world-settings-v1');
+    const savedSettings=rawSettings&&rawSettings.length<=65536?JSON.parse(rawSettings):null;
     if(savedSettings&&typeof savedSettings==='object') {
-        for(const key of Object.keys(game.settings)) if(Object.prototype.hasOwnProperty.call(savedSettings,key)) game.settings[key]=savedSettings[key];
-        if(savedSettings.keyBindings&&typeof savedSettings.keyBindings==='object')for(const key of Object.keys(game.keyBindings))if(typeof savedSettings.keyBindings[key]==='string')game.keyBindings[key]=savedSettings.keyBindings[key];
-        if(savedSettings.tutorial&&typeof savedSettings.tutorial==='object') game.tutorial={...game.tutorial,...savedSettings.tutorial};
+        game.settings=CandyCore.sanitizeGameSettings(savedSettings,game.settings);
+        game.keyBindings=CandyCore.sanitizeKeyBindings(savedSettings.keyBindings,game.keyBindings,KEY_BINDING_CHOICES);
+        game.tutorial=CandyCore.sanitizeTutorial(savedSettings.tutorial,game.tutorial);
     }
 } catch(_) { /* malformed preferences fall back safely */ }
