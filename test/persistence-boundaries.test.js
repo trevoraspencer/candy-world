@@ -293,24 +293,40 @@ test('a slow summary read cannot overwrite the newly selected slot summary',asyn
     assert.match(elements['save-summary'].textContent,/valid Candy World save/);
 });
 
-test('tutorial movement follows sanitized remapped controls',()=>{
+function runTutorialMovement(overrides){
     const events=[];
     const context={
         game:{
             worldLoaded:true,
             paused:false,
             pointerLocked:false,
-            keys:{KeyI:true},
+            keys:{},
             keyBindings:{forward:'KeyI',back:'KeyK',left:'KeyJ',right:'KeyL'},
-            tutorial:{movementTime:0}
+            tutorial:{movementTime:0},
+            touch:{forward:0,strafe:0},
+            ...overrides
         },
+        isLookEngaged:()=>false,
         advanceTutorialEvent:event=>events.push(event),
         renderTutorial:()=>{}
     };
     vm.createContext(context);
     vm.runInContext(extractFunction(readSource('ui.js'),'updateTutorial'),context);
     context.updateTutorial(.8);
-    assert.deepEqual(events,['move']);
+    return events;
+}
+
+test('tutorial movement follows sanitized remapped controls',()=>{
+    assert.deepEqual(runTutorialMovement({keys:{KeyI:true}}),['move']);
+});
+
+test('tutorial movement also advances from the touch stick',()=>{
+    assert.deepEqual(runTutorialMovement({touch:{forward:.6,strafe:0}}),['move']);
+    assert.deepEqual(runTutorialMovement({touch:{forward:0,strafe:-.4}}),['move']);
+});
+
+test('a resting touch stick does not advance the tutorial',()=>{
+    assert.deepEqual(runTutorialMovement({touch:{forward:0,strafe:0}}),[]);
 });
 
 test('an unchanged powered flag still reconciles a manually disabled lamp after load',()=>{

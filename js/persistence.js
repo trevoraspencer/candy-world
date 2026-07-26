@@ -663,7 +663,9 @@ function applySavedPlayerState() {
     }
     if(isSaveObject(loadedSave.weather)) game.weather={...game.weather,...loadedSave.weather};
     if(isSaveObject(loadedSave.settings)) {
-        for(const key of Object.keys(game.settings)) if(Object.prototype.hasOwnProperty.call(loadedSave.settings,key)) game.settings[key]=loadedSave.settings[key];
+        // Device-local settings are deliberately not restored — a world moved
+        // from a laptop must not switch off a tablet's on-screen controls.
+        game.settings=CandyCore.restoreWorldSettings(game.settings,loadedSave.settings);
         applyLiveSettings();
     }
     if(isSaveObject(loadedSave.tutorial)) game.tutorial={...game.tutorial,...loadedSave.tutorial};

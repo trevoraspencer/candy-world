@@ -305,11 +305,13 @@
         particleIntensity:[0,1],
         flashingIntensity:[0,1],
         mouseSensitivity:[.0008,.006],
+        touchSensitivity:[.0015,.009],
+        touchControlScale:[.75,1.6],
         masterVolume:[0,1],
         effectsVolume:[0,1],
         ambienceVolume:[0,1]
     });
-    const BOOLEAN_SETTINGS=new Set(['reducedMotion','flashing']);
+    const BOOLEAN_SETTINGS=new Set(['reducedMotion','flashing','touchTapToInteract','touchControls']);
     function sanitizeGameSettings(input,defaults){
         const clean={...(defaults&&typeof defaults==='object'?defaults:{})};
         if(!input||typeof input!=='object'||Array.isArray(input))return clean;
@@ -362,6 +364,178 @@
     function computeStreamingConfig(viewDistance){const activeRadius=Math.max(2,Math.min(4,Math.round(Number(viewDistance)||4)-1)),prefetchRadius=activeRadius+4,maxLoaded=(activeRadius*2+9)**2+36;return{activeRadius,prefetchRadius,maxLoaded};}
     function shouldAdvanceCrop(seed,x,y,z,tick,hydrated,light,factor){if(!hydrated||Number(light)<=.45)return false;const roll=(mixSeed(seed,'crop',x,y,z,tick)>>>0)/4294967296;return roll<Math.min(.95,.22*Math.max(0,Number(factor)||1));}
 
+    // ====== TOUCH / TABLET SUPPORT ======
+    // Pure helpers so the iPad control layer can be unit-tested without a DOM.
+
+    // Classifies a device from capability signals. iPadOS 13+ deliberately
+    // reports a desktop Safari user agent, so the only reliable tablet tell is
+    // a "Mac" platform that also reports multi-touch.
+    function detectDeviceProfile(env) {
+        const source = env && typeof env === 'object' ? env : {};
+        const maxTouchPoints = Math.max(0, Number(source.maxTouchPoints) || 0);
+        const userAgent = String(source.userAgent || '');
+        const platform = String(source.platform || '');
+        const coarsePointer = source.coarsePointer === true;
+        const touch = maxTouchPoints > 0 || coarsePointer;
+        // iPadOS masquerades as macOS, so "claims to be a Mac but reports touch"
+        // is the tell. A real Mac always reports maxTouchPoints === 0.
+        const ios = /iPad|iPhone|iPod/i.test(userAgent) ||
+            ((/Mac/i.test(platform) || /Macintosh/i.test(userAgent)) && maxTouchPoints >= 1);
+        const shortEdge = Math.min(
+            Math.max(0, Number(source.screenWidth) || 0),
+            Math.max(0, Number(source.screenHeight) || 0)
+        );
+        // iPad mini is 744pt on its short edge; the largest phones stay under 500pt.
+        const tablet = touch && shortEdge >= 600;
+        return {
+            touch,
+            coarse: coarsePointer,
+            ios,
+            tablet,
+            phone: touch && !tablet,
+            // Touch is the *primary* input only when there is no fine pointer.
+            // A laptop with a touchscreen and a trackpad keeps mouse controls
+            // and can still opt in from Settings.
+            primaryTouch: touch && (coarsePointer || ios),
+            shortEdge,
+            standalone: source.standalone === true
+        };
+    }
+
+    // First-run graphics/control defaults for a device. Only applied when the
+    // player has never saved preferences on this device, so an explicit choice
+    // in Settings is never overwritten.
+    function recommendedDeviceSettings(profile, defaults) {
+        const base = { ...(defaults && typeof defaults === 'object' ? defaults : {}) };
+        if(!profile || !profile.primaryTouch) return base;
+        // Assume the slower end of the tablet range: a base iPad has to hold 60fps
+        // with the same chunk streaming budget as a laptop.
+        // hudScale is deliberately left at 1: #hud is a full-viewport layer
+        // scaled from center-bottom, so any value above 1 pushes its corner
+        // buttons off the screen. Touch-sized controls come from CSS instead.
+        const tuned = profile.tablet
+            ? { renderScale: .75, maxDevicePixelRatio: 1.5, viewDistance: 3, particleIntensity: .6 }
+            : { renderScale: .5, maxDevicePixelRatio: 1.25, viewDistance: 3, particleIntensity: .5 };
+        for(const [key, value] of Object.entries(tuned)) {
+            if(Object.prototype.hasOwnProperty.call(base, key)) base[key] = value;
+        }
+        if(Object.prototype.hasOwnProperty.call(base, 'touchControls')) base.touchControls = true;
+        return sanitizeGameSettings(base, base);
+    }
+
+    // Maps a live touch point against a (possibly floating) stick origin onto
+    // normalized strafe/forward axes. Screen Y grows downward, so forward is
+    // the negated Y component.
+    function computeJoystickVector(originX, originY, pointX, pointY, options) {
+        const config = options && typeof options === 'object' ? options : {};
+        const radius = Math.max(1, Number(config.radius) || 64);
+        const deadZone = Math.max(0, Math.min(.9, Number(config.deadZone ?? .18) || 0));
+        const sprintAt = Math.max(deadZone, Math.min(1, Number(config.sprintAt ?? .82) || 0));
+        const dx = (Number(pointX) || 0) - (Number(originX) || 0);
+        const dy = (Number(pointY) || 0) - (Number(originY) || 0);
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        const clamped = Math.min(distance, radius);
+        const ux = distance > 0 ? dx / distance : 0;
+        const uy = distance > 0 ? dy / distance : 0;
+        const throw01 = clamped / radius;
+        const magnitude = throw01 <= deadZone ? 0 : (throw01 - deadZone) / (1 - deadZone);
+        // `+ 0` normalizes the -0 that falls out of negating a zero axis, so
+        // callers comparing against 0 behave predictably.
+        return {
+            knobX: ux * clamped + 0,
+            knobY: uy * clamped + 0,
+            strafe: ux * magnitude + 0,
+            forward: -uy * magnitude + 0,
+            magnitude,
+            sprint: throw01 >= sprintAt
+        };
+    }
+
+    // Shared by mouse-look and touch-look so both clamp pitch identically.
+    function applyLookDelta(yaw, pitch, deltaX, deltaY, sensitivity) {
+        const rate = Math.max(0, Number(sensitivity) || 0);
+        const limit = Math.PI / 2 - .01;
+        const nextPitch = (Number(pitch) || 0) - (Number(deltaY) || 0) * rate;
+        return {
+            yaw: (Number(yaw) || 0) - (Number(deltaX) || 0) * rate,
+            pitch: Math.max(-limit, Math.min(limit, nextPitch))
+        };
+    }
+
+    // Unprojects a CSS-pixel screen point into a world-space ray direction using
+    // the same basis the renderer's lookAt builds, so a tap lands exactly where
+    // the player touched. Returns a unit vector.
+    function screenPointToRayDirection(pointX, pointY, width, height, yaw, pitch, fovDegrees) {
+        const w = Math.max(1, Number(width) || 1);
+        const h = Math.max(1, Number(height) || 1);
+        const fov = Math.max(1, Math.min(179, Number(fovDegrees) || 70)) * Math.PI / 180;
+        const cosPitch = Math.cos(pitch), sinPitch = Math.sin(pitch);
+        const fx = -Math.sin(yaw) * cosPitch, fy = sinPitch, fz = -Math.cos(yaw) * cosPitch;
+        // right = normalize(forward × worldUp); camUp = right × forward.
+        // Both stay well-conditioned because pitch is clamped away from ±90°.
+        let rx = -fz, ry = 0, rz = fx;
+        const rLen = Math.sqrt(rx * rx + ry * ry + rz * rz) || 1;
+        rx /= rLen; ry /= rLen; rz /= rLen;
+        const ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
+        const tanHalf = Math.tan(fov / 2);
+        const ndcX = ((Number(pointX) || 0) / w) * 2 - 1;
+        const ndcY = 1 - ((Number(pointY) || 0) / h) * 2;
+        const sx = ndcX * tanHalf * (w / h), sy = ndcY * tanHalf;
+        let dx = fx + rx * sx + ux * sy;
+        let dy = fy + ry * sx + uy * sy;
+        let dz = fz + rz * sx + uz * sy;
+        const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+        return { x: dx / len, y: dy / len, z: dz / len };
+    }
+
+    // Which control region a new touch belongs to. The move zone is a floating
+    // stick: it materializes wherever the thumb lands in the lower-left corner.
+    //
+    // It is deliberately only the lower-left, not the whole left half. A thumb
+    // holding a tablet rests low, while the things a player wants to tap —
+    // blocks, animals, villagers — are up around the horizon. Claiming the full
+    // left side would make everything over there untappable.
+    function classifyTouchZone(pointX, pointY, width, height, options) {
+        const config = options && typeof options === 'object' ? options : {};
+        const w = Math.max(1, Number(width) || 1);
+        const h = Math.max(1, Number(height) || 1);
+        const split = Math.max(.2, Math.min(.8, Number(config.split ?? .45) || 0));
+        const topGuard = Math.max(0, Math.min(.9, Number(config.topGuard ?? .5) || 0));
+        const x = Number(pointX) || 0, y = Number(pointY) || 0;
+        if(y < h * topGuard) return 'look';
+        return x < w * split ? 'move' : 'look';
+    }
+
+    // Settings that describe the *device*, not the world. A save carries every
+    // other setting so a world looks the same wherever it is opened, but these
+    // must never travel: restoring a laptop's values onto a tablet switches off
+    // the only controls it has and undoes its performance tuning. That is
+    // reachable through the documented Export/Import flow for moving a world
+    // between devices.
+    const DEVICE_LOCAL_SETTINGS = Object.freeze([
+        'touchControls', 'touchSensitivity', 'touchControlScale', 'touchTapToInteract',
+        'renderScale', 'maxDevicePixelRatio', 'viewDistance'
+    ]);
+
+    function restoreWorldSettings(current, saved) {
+        const next = { ...(current && typeof current === 'object' ? current : {}) };
+        if(!saved || typeof saved !== 'object' || Array.isArray(saved)) return next;
+        for(const key of Object.keys(next)) {
+            if(DEVICE_LOCAL_SETTINGS.includes(key)) continue;
+            if(Object.prototype.hasOwnProperty.call(saved, key)) next[key] = saved[key];
+        }
+        return next;
+    }
+
+    // A touch counts as a tap (rather than a look-drag) when it stays put and
+    // ends quickly. Kept generous so small thumb wobble still registers.
+    function isTapGesture(travelPixels, durationMs, options) {
+        const config = options && typeof options === 'object' ? options : {};
+        const maxTravel = Math.max(1, Number(config.maxTravel) || 16);
+        const maxDuration = Math.max(1, Number(config.maxDuration) || 320);
+        return (Number(travelPixels) || 0) <= maxTravel && (Number(durationMs) || 0) <= maxDuration;
+    }
+
     return {
         hashString,
         mixSeed,
@@ -403,6 +577,15 @@
         writeToDurableBackends,
         groupBlockEdits,
         computeStreamingConfig,
-        shouldAdvanceCrop
+        shouldAdvanceCrop,
+        detectDeviceProfile,
+        recommendedDeviceSettings,
+        computeJoystickVector,
+        applyLookDelta,
+        screenPointToRayDirection,
+        classifyTouchZone,
+        isTapGesture,
+        DEVICE_LOCAL_SETTINGS,
+        restoreWorldSettings
     };
 });

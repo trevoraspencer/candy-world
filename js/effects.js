@@ -236,9 +236,10 @@ function updateSurvival(dt) {
     const moving = game.keys['KeyW'] || game.keys['ArrowUp'] ||
         game.keys['KeyS'] || game.keys['ArrowDown'] ||
         game.keys['KeyA'] || game.keys['ArrowLeft'] ||
-        game.keys['KeyD'] || game.keys['ArrowRight'];
-    const sprinting = moving && canSurvivalSprint() && (game.keys['ShiftLeft'] || game.keys['ShiftRight']);
-    const mining = (game.miningKeyHeld || (game.mouseDown[0] && game.pointerLocked)) && game.targetBlock;
+        game.keys['KeyD'] || game.keys['ArrowRight'] ||
+        game.touch.forward !== 0 || game.touch.strafe !== 0;
+    const sprinting = moving && canSurvivalSprint() && (game.keys['ShiftLeft'] || game.keys['ShiftRight'] || game.touch.sprint);
+    const mining = (game.miningKeyHeld || (game.mouseDown[0] && game.pointerLocked) || game.touch.mining) && game.targetBlock;
 
     let drain = 0;
     if (moving) drain += SURVIVAL_WALK_HUNGER_DRAIN;

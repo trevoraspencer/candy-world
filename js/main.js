@@ -222,6 +222,21 @@ async function loadWorld() {
     requestAnimationFrame(render);
 }
 
+// Registers the offline cache. Requires a secure context, so it simply does
+// nothing when the game is opened straight off the filesystem — the page still
+// works, it just has no offline copy to fall back on.
+function registerCandyServiceWorker() {
+    if(!('serviceWorker' in navigator) || !window.isSecureContext) return;
+    if(location.protocol !== 'https:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') return;
+    window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(error => {
+            console.warn('Offline support unavailable:', error && error.message);
+        });
+    });
+}
+
 initializeTitleScreen();
 initializeWorldSlotPicker();
+CandyTouch.build();
+registerCandyServiceWorker();
 document.getElementById('respawn-button').addEventListener('click', respawnPlayer);

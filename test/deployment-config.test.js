@@ -28,6 +28,19 @@ test('workflows use immutable actions without persisted checkout credentials',()
     assert.ok(deploy.indexOf('node --test')<deploy.indexOf('cloudflare/wrangler-action@'),'tests must pass before deployment');
 });
 
+// Splits `_headers` into its path rules so each policy can be asserted against
+// the scope it actually applies to.
+function headerRules(){
+    const rules=new Map();
+    let current=null;
+    for(const line of read('_headers').split('\n')){
+        if(!line.trim()||line.trim().startsWith('#'))continue;
+        if(!/^\s/.test(line)){current=line.trim();rules.set(current,[]);continue;}
+        if(current)rules.get(current).push(line.trim());
+    }
+    return rules;
+}
+
 test('static deployment sends the required browser security headers',()=>{
     const headers=read('_headers');
     for(const name of [
@@ -40,9 +53,27 @@ test('static deployment sends the required browser security headers',()=>{
         'Strict-Transport-Security',
         'X-Content-Type-Options'
     ])assert.match(headers,new RegExp(`^\\s+${name}:`,'m'),`${name} must be configured`);
-    assert.match(headers,/frame-ancestors 'none'/);
-    assert.match(headers,/frame-src 'none'/);
-    assert.match(headers,/object-src 'none'/);
-    assert.match(headers,/connect-src 'none'/);
+    const global=headerRules().get('/*').join('\n');
+    assert.match(global,/frame-ancestors 'none'/);
+    assert.match(global,/frame-src 'none'/);
+    assert.match(global,/object-src 'none'/);
+    assert.match(global,/connect-src 'none'/,'the site itself must never reach the network');
+    assert.match(global,/manifest-src 'self'/,'the web app manifest must be loadable');
     assert.doesNotMatch(headers,/'unsafe-eval'/);
+});
+
+test('only the service worker may reach the network, and only same-origin',()=>{
+    const rules=headerRules();
+    const worker=rules.get('/sw.js');
+    assert.ok(worker,'/sw.js needs its own header rule');
+    const text=worker.join('\n');
+    // The global connect-src 'none' would block the worker's own fetches, and
+    // two CSP headers intersect rather than override — so the strict one must
+    // be explicitly unset for this path.
+    assert.ok(worker.some(line=>line==='! Content-Security-Policy'),
+        'the global CSP must be unset before the worker policy can apply');
+    assert.match(text,/Content-Security-Policy:.*connect-src 'self'/);
+    assert.doesNotMatch(text,/connect-src 'none'/);
+    assert.doesNotMatch(text,/connect-src [^;]*\*/,'the worker must not be allowed cross-origin requests');
+    assert.doesNotMatch(text,/'unsafe-eval'|'unsafe-inline'/);
 });

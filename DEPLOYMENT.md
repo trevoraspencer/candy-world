@@ -16,13 +16,42 @@ for a new deployment.
 | --- | --- |
 | [`wrangler.jsonc`](./wrangler.jsonc) | Names the Worker, selects the asset directory, and attaches the custom domain. |
 | [`.assetsignore`](./.assetsignore) | Excludes repository metadata, tests, evidence, documentation, and deployment configuration from the public asset manifest. |
-| [`_headers`](./_headers) | Applies ETag revalidation plus CSP, transport, framing, MIME-sniffing, referrer, cross-origin, and browser-permission protections. |
+| [`_headers`](./_headers) | Applies ETag revalidation plus CSP, transport, framing, MIME-sniffing, referrer, cross-origin, and browser-permission protections, and carves out the one policy exception the service worker needs. |
+| [`manifest.webmanifest`](./manifest.webmanifest) and `icons/` | Make the game installable to an iPad or Android Home Screen. |
+| [`sw.js`](./sw.js) | Caches the app shell so an installed copy launches and plays with no network. |
 | [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) | Deploys on pushes to `main` using GitHub Actions and Wrangler 4. |
 
 The workflow runs Wrangler from `.github/`. The Wrangler Action may install
 temporary npm files in its working directory, and `.github/` is excluded by
 `.assetsignore`. This prevents generated `package.json`, `package-lock.json`,
 and `node_modules/` files from entering the deployed asset manifest.
+
+### The service worker's Content Security Policy
+
+The site-wide policy sets `connect-src 'none'`: the game itself never talks to
+a network. A service worker is the one exception — caching the app shell *is*
+fetching — and a worker's own fetches are governed by the CSP served with the
+worker script.
+
+Two `Content-Security-Policy` headers do not override one another; browsers
+enforce the intersection, which would leave `connect-src 'none'` in force and
+silently break offline support. `_headers` therefore unsets the inherited
+policy for `/sw.js` before applying a narrower one:
+
+```
+/sw.js
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'
+```
+
+The worker still cannot reach any other origin, and the page keeps
+`connect-src 'none'`. The deploy workflow asserts both after every release, so
+if this ever stops behaving as documented the deploy fails loudly instead of
+quietly shipping a game that cannot work offline.
+
+If you change the app shell, bump `CACHE_VERSION` in `sw.js` and keep its
+`APP_SHELL` list in step with the `?v=` query strings in `index.html`. A test
+(`test/pwa-install.test.js`) fails if the two drift apart.
 
 ## Before you begin
 
@@ -244,6 +273,26 @@ Open the site in a WebGL2-capable desktop browser and confirm:
 - the browser console has no errors; and
 - a refresh keeps the saved world available.
 
+### Tablet and installability
+
+On an iPad (or any browser with device emulation set to a tablet), confirm:
+
+- the on-screen controls appear and the game is playable by touch alone;
+- **Share → Add to Home Screen** offers to install it, with the candy icon;
+- the installed copy opens fullscreen with no Safari chrome; and
+- with the network fully off, the installed copy still launches and generates
+  a world.
+
+Verify the headers that make the last point possible:
+
+```sh
+curl -sSI https://your-candy-world.example.com/ | grep -i content-security-policy
+curl -sSI https://your-candy-world.example.com/sw.js | grep -i content-security-policy
+```
+
+The page must keep `connect-src 'none'`. `/sw.js` must not — it needs
+`connect-src 'self'` to populate its cache.
+
 ### Assets-only behavior
 
 After authenticating locally, ask Cloudflare to tail the Worker:
@@ -295,6 +344,8 @@ Actions run and repeat the production checks above.
 - Do not include dashboard screenshots or unredacted CLI authentication output
   in public issues or pull requests.
 - Review staged changes for credential-shaped strings before every push.
+- Keep the service worker's `connect-src` at `'self'`; it never needs another
+  origin, and the deploy check will fail if the page's `'none'` is weakened.
 - Revoke and replace the token immediately if it is exposed.
 
 ## References

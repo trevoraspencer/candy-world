@@ -33,6 +33,7 @@ function render(now) {
     fpsTimer += frameDt;
     if(fpsTimer >= 1) { fps = frameCount; frameCount = 0; fpsTimer = 0; }
     updateTutorial(dt);
+    CandyTouch.sync();
 
     perfFrameCount++;
     if(perfFrameCount % 60 === 0) {
@@ -89,10 +90,10 @@ function render(now) {
     const lookX = -Math.sin(game.player.yaw) * Math.cos(game.player.pitch);
     const lookY = Math.sin(game.player.pitch);
     const lookZ = -Math.cos(game.player.yaw) * Math.cos(game.player.pitch);
-    game.targetBlock = raycast(camX, camY, camZ, lookX, lookY, lookZ, 6);
+    updateTargetBlock();
 
     // Block breaking
-    const miningActive = game.miningKeyHeld || (game.mouseDown[0] && game.pointerLocked);
+    const miningActive = game.miningKeyHeld || (game.mouseDown[0] && game.pointerLocked) || game.touch.mining;
     if(miningActive && game.presentation.actionTime <= 0.04) playViewAction('mine', 0.28);
     if(miningActive && game.targetBlock && !game.inventoryOpen && !game.tradeTarget && !game.petPanelOpen && !game.questPanelOpen && !game.craftingTableOpen && !game.furnaceOpen && !game.controlsOverlayOpen) {
         game.actionHelper.actionSeen = true;
@@ -409,7 +410,14 @@ function isMovementKeyDown() {
     return game.keys['KeyW'] || game.keys['KeyA'] || game.keys['KeyS'] || game.keys['KeyD'] ||
         game.keys['ArrowUp'] || game.keys['ArrowLeft'] || game.keys['ArrowDown'] || game.keys['ArrowRight'] ||
         game.keys['Space'] || game.keys['ShiftLeft'] || game.keys['ShiftRight'] ||
-        game.keys['ControlLeft'] || game.keys['ControlRight'];
+        game.keys['ControlLeft'] || game.keys['ControlRight'] ||
+        game.touch.forward !== 0 || game.touch.strafe !== 0 || game.touch.jumpHeld;
+}
+
+// Every on-screen hint names the controls the player actually has. Keyboard
+// wording on a tablet is worse than no hint at all.
+function controlHint(mouseText, touchText) {
+    return CandyTouch.enabled() ? touchText : mouseText;
 }
 
 function getSelectedItemName() {
@@ -421,20 +429,20 @@ function getBlockActionHint(blockId) {
     if(blockId === CRAFTING_TABLE) {
         return {
             title: 'Crafting Table',
-            detail: 'Right-click or press F to craft advanced items.',
+            detail: controlHint('Right-click or press F to craft advanced items.', 'Tap it to craft advanced items.'),
             kind: 'interact'
         };
     }
     if(blockId === FURNACE) {
         return {
             title: 'Furnace',
-            detail: 'Right-click or press F to smelt ores and sand.',
+            detail: controlHint('Right-click or press F to smelt ores and sand.', 'Tap it to smelt ores and sand.'),
             kind: 'interact'
         };
     }
     return {
         title: BLOCK_NAMES[blockId] || 'Block',
-        detail: 'Hold R or left-click to mine it.',
+        detail: controlHint('Hold R or left-click to mine it.', 'Press and hold it to mine it.'),
         kind: 'target'
     };
 }
@@ -448,14 +456,14 @@ function getMobActionHint(item) {
     if(item && isTreatItem(item.id) && typeof isAnimalMob === 'function' && isAnimalMob(mob.type) && !mob.tamed) {
         return {
             title: 'Tame ' + name,
-            detail: 'Right-click with ' + (BLOCK_NAMES[item.id] || 'a treat') + ' to make a pet.',
+            detail: controlHint('Right-click with ', 'Tap it with ') + (BLOCK_NAMES[item.id] || 'a treat') + ' to make a pet.',
             kind: 'interact'
         };
     }
     if(mob.tamed) {
         return {
             title: mob.petName || name,
-            detail: 'Press P to open your pet panel.',
+            detail: controlHint('Press P to open your pet panel.', 'Tap PETS to open your pet panel.'),
             kind: 'pet'
         };
     }
@@ -469,7 +477,7 @@ function getVillagerActionHint() {
     if(game.targetBlock && villagerTarget.dist > game.targetBlock.dist + 0.35) return null;
     return {
         title: MOB_NAMES[villagerTarget.mob.type] || 'Villager',
-        detail: 'Press T to trade.',
+        detail: controlHint('Press T to trade.', 'Tap them to trade.'),
         kind: 'interact'
     };
 }
@@ -478,7 +486,7 @@ function getHeldItemActionHint(item) {
     if(!item) {
         return {
             title: 'Empty hand',
-            detail: 'Aim at blocks to mine. Press E for inventory.',
+            detail: controlHint('Aim at blocks to mine. Press E for inventory.', 'Hold a block to mine. Tap INV for inventory.'),
             kind: 'starter'
         };
     }
@@ -486,27 +494,27 @@ function getHeldItemActionHint(item) {
     if(isTreatItem(item.id)) {
         return {
             title: name,
-            detail: 'Right-click to eat, or aim at an animal to tame it.',
+            detail: controlHint('Right-click to eat, or aim at an animal to tame it.', 'Tap to eat, or tap an animal to tame it.'),
             kind: 'interact'
         };
     }
     if(isPlaceableBlockItem(item.id)) {
         return {
             title: name,
-            detail: 'Aim at a block, then press F or right-click to place.',
+            detail: controlHint('Aim at a block, then press F or right-click to place.', 'Tap where you want to place it.'),
             kind: 'target'
         };
     }
     if(isToolItem(item.id)) {
         return {
             title: name,
-            detail: 'Aim at a block and hold R or left-click.',
+            detail: controlHint('Aim at a block and hold R or left-click.', 'Press and hold a block to mine it.'),
             kind: 'target'
         };
     }
     return {
         title: name,
-        detail: 'Press E to manage inventory. H shows controls.',
+        detail: controlHint('Press E to manage inventory. H shows controls.', 'Tap INV to manage your inventory.'),
         kind: 'starter'
     };
 }
@@ -541,8 +549,12 @@ function updateActionHelper(miningActive) {
         return;
     }
 
-    if(!game.pointerLocked) {
-        applyActionHelperHint({
+    if(!isLookEngaged()) {
+        applyActionHelperHint(CandyTouch.enabled() ? {
+            title: 'Touch to play',
+            detail: 'Left thumb to walk, drag the right side to look.',
+            kind: 'starter'
+        } : {
             title: game.actionHelper.pointerLockedOnce ? 'Click to return' : 'Click to play',
             detail: 'WASD to move. H or ? shows controls.',
             kind: 'starter'
@@ -567,7 +579,7 @@ function updateActionHelper(miningActive) {
         const blockHint = getBlockActionHint(game.targetBlock.block);
         const heldName = getSelectedItemName();
         if(item && isPlaceableBlockItem(item.id) && game.targetBlock.block !== CRAFTING_TABLE && game.targetBlock.block !== FURNACE) {
-            blockHint.detail = 'F/right-click places ' + heldName + '. Hold R/left-click mines.';
+            blockHint.detail = controlHint('F/right-click places ' + heldName + '. Hold R/left-click mines.', 'Tap to place ' + heldName + '. Hold to mine.');
         }
         applyActionHelperHint(blockHint, true);
         return;
@@ -576,7 +588,7 @@ function updateActionHelper(miningActive) {
     if(!game.actionHelper.movementSeen || game.gameTime < 14) {
         applyActionHelperHint({
             title: 'Explore Sweet, Sweet World',
-            detail: 'WASD moves, mouse looks, E opens inventory.',
+            detail: controlHint('WASD moves, mouse looks, E opens inventory.', 'Left thumb walks, right side looks, INV opens your pack.'),
             kind: 'starter'
         }, true);
         return;

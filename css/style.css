@@ -467,6 +467,10 @@ html, body {
   position: absolute; bottom: 12px; left: 50%;
   transform: translateX(-50%);
   display: flex; gap: 3px;
+  /* #hud disables pointer events wholesale; the hotbar has always had a click
+     handler for slot selection, so it has to opt back in. Without this there is
+     no way at all to choose a slot on a device with no number keys. */
+  pointer-events: auto;
   max-width: calc(100vw - 16px);
   background: rgba(61, 21, 37, 0.78);
   border: 2px solid rgba(232, 84, 142, 0.5);
@@ -2381,3 +2385,310 @@ button.craft-status {
   .hotbar-slot { width:calc((100vw - 34px)/9);max-width:44px;height:44px; }
   #tutorial-card { width:calc(100vw - 110px); }
 }
+
+/* =====================================================================
+   TOUCH / TABLET SUPPORT
+   Everything in this block is inert on a desktop with a mouse: the layer is
+   hidden until touch.js turns it on, and the guards below only bind to the
+   .touch-device / .touch-controls classes it sets on <html>.
+   ===================================================================== */
+
+/* iOS gesture guards. Without these Safari hijacks the game surface with
+   pull-to-refresh, double-tap zoom, text selection, and the callout menu. */
+html.touch-device, html.touch-device body {
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+html.touch-controls, html.touch-controls body {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+html.touch-controls #game { touch-action: none; }
+/* Panels still need to scroll and their text fields still need selecting. */
+html.touch-controls #inventory-overlay,
+html.touch-controls #crafting-table-overlay,
+html.touch-controls #furnace-overlay,
+html.touch-controls #chest-overlay,
+html.touch-controls #quest-overlay,
+html.touch-controls #pet-overlay,
+html.touch-controls #trade-overlay,
+html.touch-controls #controls-overlay,
+html.touch-controls .meta-screen {
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+}
+html.touch-controls input,
+html.touch-controls select,
+html.touch-controls textarea {
+  -webkit-user-select: auto;
+  user-select: auto;
+  font-size: 16px; /* below 16px iOS zooms the page on focus */
+}
+
+/* Keep the HUD clear of the home indicator and the rounded display corners. */
+html.touch-device #hotbar { bottom: calc(12px + env(safe-area-inset-bottom)); }
+html.touch-device #survival-meters { bottom: calc(72px + env(safe-area-inset-bottom)); }
+html.touch-device #pet-btn,
+html.touch-device #quest-book-btn,
+html.touch-device #creative-toggle { right: calc(12px + env(safe-area-inset-right)); }
+
+/* ===== CONTROL LAYER ===== */
+#touch-layer {
+  --touch-scale: 1;
+  position: fixed;
+  inset: 0;
+  z-index: 12;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+#touch-layer[hidden] { display: none; }
+#touch-layer.playing { opacity: 1; }
+/* Buttons stay inert until the world is actually being played, so a stray tap
+   during loading or on a menu cannot fire a game action. */
+#touch-layer:not(.playing) [data-touch] { pointer-events: none; }
+
+#touch-layer [data-touch] {
+  pointer-events: auto;
+  touch-action: none;
+  font-family: 'Nunito', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  font-weight: 900;
+  letter-spacing: .06em;
+  color: #FFF0F5;
+  background: rgba(61, 21, 37, .72);
+  border: 2px solid rgba(232, 84, 142, .55);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 240, 245, .16);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 90ms ease, background 90ms ease, border-color 90ms ease;
+}
+#touch-layer [data-touch].pressed {
+  background: rgba(232, 84, 142, .78);
+  border-color: var(--candy-blush);
+  transform: scale(.93);
+}
+#touch-layer [data-touch].active {
+  background: rgba(255, 20, 147, .68);
+  border-color: var(--candy-blush);
+}
+#touch-layer [data-touch][hidden] { display: none; }
+
+.touch-round {
+  width: calc(72px * var(--touch-scale));
+  height: calc(72px * var(--touch-scale));
+  border-radius: 50%;
+  font-size: calc(12px * var(--touch-scale));
+}
+.touch-round.touch-small {
+  width: calc(56px * var(--touch-scale));
+  height: calc(56px * var(--touch-scale));
+  font-size: calc(10px * var(--touch-scale));
+}
+.touch-round.touch-jump {
+  width: calc(86px * var(--touch-scale));
+  height: calc(86px * var(--touch-scale));
+  font-size: calc(13px * var(--touch-scale));
+  background: rgba(232, 84, 142, .5);
+}
+
+.touch-cluster { position: absolute; display: flex; }
+
+/* Bottom right: the thumb cluster. Ordered so JUMP sits outermost, where the
+   right thumb rests, with MINE and USE within easy reach above it. */
+.touch-actions {
+  right: calc(16px + env(safe-area-inset-right));
+  /* Clears the hotbar band (12px offset + 54px slot + 12px padding). The
+     rightmost hotbar slot lives under this cluster otherwise, which makes slot 9
+     impossible to select on a touchscreen. */
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  flex-direction: row-reverse;
+  align-items: flex-end;
+  gap: calc(10px * var(--touch-scale));
+}
+/* A staircase rising away from the corner: the thumb reaches JUMP and MINE
+   without moving, and the rarer USE/SNEAK/FLY sit further up the arc. */
+.touch-actions [data-touch="mine"] { margin-bottom: calc(8px * var(--touch-scale)); }
+.touch-actions [data-touch="use"] { margin-bottom: calc(52px * var(--touch-scale)); }
+.touch-actions [data-touch="sneak"] { margin-bottom: calc(62px * var(--touch-scale)); }
+.touch-actions [data-touch="fly"] { margin-bottom: calc(72px * var(--touch-scale)); }
+
+/* Top left: menus, opposite the existing HUD buttons on the right. */
+.touch-menu {
+  left: calc(12px + env(safe-area-inset-left));
+  top: calc(12px + env(safe-area-inset-top));
+  flex-direction: row;
+  gap: 6px;
+}
+.touch-menu [data-touch] {
+  min-width: calc(52px * var(--touch-scale));
+  height: calc(34px * var(--touch-scale));
+  border-radius: 0;
+  border-color: #3D1525;
+  font-size: calc(9px * var(--touch-scale));
+  padding: 0 6px;
+}
+
+/* ===== FLOATING MOVEMENT STICK ===== */
+#touch-stick {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px solid rgba(255, 214, 232, .45);
+  background: radial-gradient(circle, rgba(61, 21, 37, .34) 0%, rgba(61, 21, 37, .14) 70%, transparent 72%);
+  pointer-events: none;
+}
+#touch-stick[hidden] { display: none; }
+#touch-stick-knob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46%;
+  height: 46%;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: rgba(255, 214, 232, .8);
+  border: 2px solid rgba(107, 22, 64, .7);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+}
+
+/* ===== TOUCH-SIZED HUD ===== */
+/* Apple's 44pt minimum applies to a 6-year-old's fingers more than anyone's. */
+html.touch-controls .hotbar-slot { width: 54px; height: 54px; }
+html.touch-controls #hotbar { gap: 5px; padding: 6px; }
+html.touch-controls .inv-slot,
+html.touch-controls .storage-slot,
+html.touch-controls .craft-grid-slot,
+html.touch-controls .craft-output { min-width: 46px; min-height: 46px; }
+html.touch-controls #pet-btn,
+html.touch-controls #quest-book-btn,
+html.touch-controls #creative-toggle { height: 38px; min-width: 74px; }
+html.touch-controls .meta-card button,
+html.touch-controls .meta-card select,
+html.touch-controls .meta-card input:not([type="range"]):not([type="checkbox"]) { min-height: 44px; }
+html.touch-controls #controls-panel button,
+html.touch-controls #quest-panel button,
+html.touch-controls #pet-panel button,
+html.touch-controls #trade-panel button { min-height: 42px; }
+/* The crosshair is only meaningful when aiming with a mouse. */
+html.touch-controls #crosshair { opacity: .35; }
+/* The first-person hand crowds the action buttons on a tablet. */
+html.touch-controls #held-item { right: clamp(150px, 26vw, 300px); }
+
+/* #hud is a stacking context (it carries a transform), so its children can
+   never paint above #touch-layer no matter their z-index. The contextual hint
+   and the meters therefore have to be positioned clear of the button cluster
+   rather than layered over it. A narrow viewport also widens the hint to full
+   width, which would put it straight under the thumb buttons. */
+html.touch-controls .action-helper {
+  bottom: calc(236px + env(safe-area-inset-bottom));
+  min-width: min(300px, calc(100vw - 32px));
+  max-width: min(520px, calc(100vw - 48px));
+}
+/* The touch hotbar is taller (54px slots), so the meters move up to match. */
+html.touch-device #survival-meters { bottom: calc(94px + env(safe-area-inset-bottom)); }
+html.touch-controls #effects { bottom: calc(150px + env(safe-area-inset-bottom)); }
+
+/* The Controls panel exists to teach the controls you actually have. */
+#controls-list-touch { display: none; }
+html.touch-controls #controls-list-touch {
+  /* Mirrors #controls-list so the panel scrolls the same way. */
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-y: auto;
+  flex: 1;
+  padding-right: 4px;
+}
+html.touch-controls #controls-list { display: none; }
+html.touch-controls #controls-list-touch .control-key {
+  min-width: 104px;
+  font-size: 11px;
+}
+
+/* Keyboard-only settings are noise on a device without a keyboard. */
+html.touch-controls #keybind-settings { display: none; }
+/* Deliberately its own rule: :has() only landed in Safari 15.4, and a single
+   unsupported selector invalidates an entire comma-separated list — sharing a
+   rule with the line above would put key remapping back on older iPads. */
+html.touch-controls label:has(> [data-setting="mouseSensitivity"]) { display: none; }
+html:not(.touch-device) #touch-settings { display: none; }
+
+/* ===== PORTRAIT NUDGE ===== */
+#rotate-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(26, 10, 16, .93);
+  padding: 24px;
+  text-align: center;
+}
+#rotate-hint[hidden] { display: none; }
+.rotate-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--candy-frosting);
+  font-weight: 800;
+  max-width: 320px;
+}
+.rotate-card strong { font-size: 20px; }
+.rotate-card span { font-size: 14px; opacity: .82; font-weight: 600; }
+.rotate-icon {
+  width: 56px;
+  height: 84px;
+  border: 4px solid var(--candy-rose);
+  border-radius: 10px;
+  animation: rotate-nudge 2.4s ease-in-out infinite;
+}
+@keyframes rotate-nudge {
+  0%, 40% { transform: rotate(0deg); }
+  60%, 100% { transform: rotate(-90deg); }
+}
+html.reduced-flashing .rotate-icon { animation: none; transform: rotate(-90deg); }
+/* Only nag on a phone-sized portrait screen — an iPad in portrait is playable,
+   just less comfortable, so it gets the layout below instead of a blocker.
+   The test is width: in portrait the height is the long edge, so a max-height
+   bound would never match the phones this is meant for. */
+@media (orientation: portrait) and (max-width: 500px) {
+  html.touch-controls #rotate-hint:not([hidden]) { display: flex; }
+}
+/* Portrait tablets: pull the clusters in so they never overlap the hotbar. */
+@media (orientation: portrait) {
+  html.touch-controls .touch-round { width: calc(64px * var(--touch-scale)); height: calc(64px * var(--touch-scale)); }
+  html.touch-controls .touch-round.touch-small { width: calc(52px * var(--touch-scale)); height: calc(52px * var(--touch-scale)); }
+  html.touch-controls .touch-round.touch-jump { width: calc(74px * var(--touch-scale)); height: calc(74px * var(--touch-scale)); }
+  html.touch-controls #held-item { display: none; }
+}
+/* Short landscape windows (Split View, Slide Over) need a tighter cluster. */
+@media (orientation: landscape) and (max-height: 460px) {
+  html.touch-controls .touch-actions { bottom: calc(76px + env(safe-area-inset-bottom)); }
+  html.touch-controls .action-helper { bottom: calc(180px + env(safe-area-inset-bottom)); }
+  html.touch-controls .hotbar-slot { width: 44px; height: 44px; }
+  html.touch-controls .touch-round { width: calc(58px * var(--touch-scale)); height: calc(58px * var(--touch-scale)); }
+  html.touch-controls .touch-round.touch-jump { width: calc(68px * var(--touch-scale)); height: calc(68px * var(--touch-scale)); }
+  html.touch-controls .touch-actions [data-touch="use"] { margin-bottom: calc(40px * var(--touch-scale)); }
+  html.touch-controls .touch-actions [data-touch="sneak"] { margin-bottom: calc(50px * var(--touch-scale)); }
+}
+
+/* The tutorial card and the top-left touch menu both want the top-left corner;
+   the menu is permanent, so the transient card moves below it. */
+html.touch-controls #tutorial-card {
+  top: calc(16px + env(safe-area-inset-top) + 44px * var(--touch-scale, 1));
+  left: calc(12px + env(safe-area-inset-left));
+}
+/* PETS and QUESTS already exist in the touch menu; the HUD copies would only
+   sit under the thumb twice. The Creative toggle has no touch twin, so it stays. */
+html.touch-controls #pet-btn,
+html.touch-controls #quest-book-btn { display: none; }
+html.touch-controls #creative-toggle { top: 12px; }
