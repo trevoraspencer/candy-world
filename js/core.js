@@ -506,6 +506,27 @@
         return x < w * split ? 'move' : 'look';
     }
 
+    // Settings that describe the *device*, not the world. A save carries every
+    // other setting so a world looks the same wherever it is opened, but these
+    // must never travel: restoring a laptop's values onto a tablet switches off
+    // the only controls it has and undoes its performance tuning. That is
+    // reachable through the documented Export/Import flow for moving a world
+    // between devices.
+    const DEVICE_LOCAL_SETTINGS = Object.freeze([
+        'touchControls', 'touchSensitivity', 'touchControlScale', 'touchTapToInteract',
+        'renderScale', 'maxDevicePixelRatio', 'viewDistance'
+    ]);
+
+    function restoreWorldSettings(current, saved) {
+        const next = { ...(current && typeof current === 'object' ? current : {}) };
+        if(!saved || typeof saved !== 'object' || Array.isArray(saved)) return next;
+        for(const key of Object.keys(next)) {
+            if(DEVICE_LOCAL_SETTINGS.includes(key)) continue;
+            if(Object.prototype.hasOwnProperty.call(saved, key)) next[key] = saved[key];
+        }
+        return next;
+    }
+
     // A touch counts as a tap (rather than a look-drag) when it stays put and
     // ends quickly. Kept generous so small thumb wobble still registers.
     function isTapGesture(travelPixels, durationMs, options) {
@@ -563,6 +584,8 @@
         applyLookDelta,
         screenPointToRayDirection,
         classifyTouchZone,
-        isTapGesture
+        isTapGesture,
+        DEVICE_LOCAL_SETTINGS,
+        restoreWorldSettings
     };
 });

@@ -186,3 +186,54 @@ test('touch settings are clamped by the shared sanitizer', () => {
     assert.equal(wild.touchTapToInteract, true, 'a non-boolean leaves the default in place');
     assert.equal(wild.touchControls, true);
 });
+
+test('a world imported from a laptop cannot disable a tablet\'s controls', () => {
+    // The documented way to move a world between devices is Export/Import JSON.
+    // The save carries the settings of the machine that wrote it, so a laptop
+    // world must not turn off the only controls an iPad has.
+    const tablet = {
+        touchControls: true, touchSensitivity: .0038, touchControlScale: 1, touchTapToInteract: true,
+        renderScale: .75, maxDevicePixelRatio: 1.5, viewDistance: 3,
+        fov: 70, masterVolume: .8, reducedMotion: false
+    };
+    const fromLaptop = {
+        touchControls: false, touchSensitivity: .009, touchControlScale: 1.6, touchTapToInteract: false,
+        renderScale: 1, maxDevicePixelRatio: 2, viewDistance: 5,
+        fov: 90, masterVolume: .2, reducedMotion: true
+    };
+    const restored = CandyCore.restoreWorldSettings(tablet, fromLaptop);
+
+    assert.equal(restored.touchControls, true, 'the tablet must keep its on-screen controls');
+    assert.equal(restored.touchTapToInteract, true);
+    assert.equal(restored.touchSensitivity, .0038);
+    assert.equal(restored.touchControlScale, 1);
+    assert.equal(restored.renderScale, .75, 'the tablet keeps its own performance tuning');
+    assert.equal(restored.maxDevicePixelRatio, 1.5);
+    assert.equal(restored.viewDistance, 3);
+
+    // Everything that genuinely belongs to the world still travels with it.
+    assert.equal(restored.fov, 90);
+    assert.equal(restored.masterVolume, .2);
+    assert.equal(restored.reducedMotion, true);
+});
+
+test('every device-local setting is actually a real setting', () => {
+    const defaults = {
+        renderScale: 1, maxDevicePixelRatio: 2, viewDistance: 4, touchControls: false,
+        touchSensitivity: .0038, touchControlScale: 1, touchTapToInteract: true, fov: 70
+    };
+    for(const key of CandyCore.DEVICE_LOCAL_SETTINGS) {
+        assert.ok(Object.prototype.hasOwnProperty.call(defaults, key),
+            `${key} is listed as device-local but is not a setting — a typo here silently restores it`);
+    }
+});
+
+test('restoring settings tolerates a missing or malformed save block', () => {
+    const current = { fov: 70, touchControls: true };
+    for(const bad of [null, undefined, 'nope', 42, []]) {
+        assert.deepEqual(CandyCore.restoreWorldSettings(current, bad), current);
+    }
+    // Keys the current build does not know about are ignored, not copied in.
+    const restored = CandyCore.restoreWorldSettings(current, { fov: 80, somethingRemoved: 1 });
+    assert.deepEqual(restored, { fov: 80, touchControls: true });
+});
