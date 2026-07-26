@@ -19,7 +19,7 @@ const CandyTouch = (() => {
     let layer = null, stick = null, knob = null;
     let moveId = null, lookId = null;
     let originX = 0, originY = 0;
-    let lookX = 0, lookY = 0, lookStartX = 0, lookStartY = 0;
+    let lookX = 0, lookY = 0;
     let lookStartTime = 0, lookTravel = 0, lookDragging = false;
     let holdTimer = 0, holdMining = false;
     let lastJumpTap = 0;
@@ -107,7 +107,6 @@ const CandyTouch = (() => {
         if(!enabled() || event.pointerType === 'mouse') return;
         if(!worldInteractive()) return;
         CandyAudio.unlock();
-        game.touch.active = true;
         game.touch.engaged = true;
         const x = event.clientX, y = event.clientY;
         const zone = CandyCore.classifyTouchZone(x, y, window.innerWidth, window.innerHeight);
@@ -124,8 +123,8 @@ const CandyTouch = (() => {
 
         event.preventDefault();
         lookId = event.pointerId;
-        lookX = lookStartX = x;
-        lookY = lookStartY = y;
+        lookX = x;
+        lookY = y;
         lookStartTime = performance.now();
         lookTravel = 0;
         lookDragging = false;

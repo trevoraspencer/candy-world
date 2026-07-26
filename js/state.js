@@ -80,7 +80,6 @@ const game = {
     // gameplay gates test it alongside game.pointerLocked.
     touch: {
         supported: false,
-        active: false,
         engaged: false,
         profile: null,
         strafe: 0,
