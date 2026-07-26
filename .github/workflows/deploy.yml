@@ -26,7 +26,7 @@ jobs:
           package-manager-cache: false
       - name: Validate deploy candidate
         run: |
-          for file in js/*.js test/*.js; do
+          for file in js/*.js test/*.js sw.js; do
             node --check "$file"
           done
           node --test
@@ -38,3 +38,24 @@ jobs:
           workingDirectory: .github
           wranglerVersion: "4.114.0"
           command: deploy --config ../wrangler.jsonc --strict
+      - name: Verify production headers and installable assets
+        run: |
+          set -euo pipefail
+          site="https://candy-world.vemo.org"
+          page_csp="$(curl -sSfI "$site/" | tr -d '\r' | grep -i '^content-security-policy:' || true)"
+          case "$page_csp" in
+            *"connect-src 'none'"*) echo "page CSP locked down" ;;
+            *) echo "::error::the page must keep connect-src 'none'; got: $page_csp"; exit 1 ;;
+          esac
+          # The service worker is the one path allowed to reach the network. If
+          # the global policy leaks onto it, its fetches are blocked and offline
+          # play silently stops working — so fail the deploy instead.
+          worker_csp="$(curl -sSfI "$site/sw.js" | tr -d '\r' | grep -i '^content-security-policy:' || true)"
+          case "$worker_csp" in
+            *"connect-src 'none'"*) echo "::error::/sw.js inherited connect-src 'none'; offline caching would be blocked"; exit 1 ;;
+            *) echo "service worker may fetch: ${worker_csp:-(no CSP header)}" ;;
+          esac
+          for asset in /sw.js /manifest.webmanifest /icons/icon-192.png /icons/icon-512.png /icons/apple-touch-icon.png; do
+            curl -sSf -o /dev/null "$site$asset" || { echo "::error::$asset is not being served"; exit 1; }
+            echo "ok $asset"
+          done

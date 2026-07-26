@@ -4,12 +4,18 @@ A candy-themed voxel sandbox built in vanilla HTML/CSS/JavaScript and WebGL2.
 No build step, no runtime dependencies, and fully offline-capable — open the
 file locally or [play the hosted version](https://candy-world.vemo.org/).
 
+Plays with a keyboard and mouse on a laptop, and with touch controls on an
+iPad. See [Playing on an iPad](#playing-on-an-ipad).
+
 ![Tech: vanilla JS](https://img.shields.io/badge/tech-vanilla%20JS-f7df1e)
 ![Renderer: WebGL2](https://img.shields.io/badge/renderer-WebGL2-990000)
 ![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
 ## Features
 
+- Plays on a laptop and on a tablet: Bedrock-style touch controls with a
+  floating movement stick, drag-to-look, tap-to-place, and hold-to-mine, plus
+  Home Screen installation and full offline play
 - 2048×64×2048 seeded voxel world streamed in 16×16 chunks by two Web Workers
 - Five candy ecologies, scheduled weather, caves, underground Deep Dark,
   geodes, and wafer mines
@@ -56,6 +62,44 @@ python3 -m http.server 8000
 
 A WebGL2-capable browser is required (Chrome, Firefox, Safari 15+, Edge).
 
+## Playing on an iPad
+
+Open <https://candy-world.vemo.org/> in Safari. Touch controls turn themselves
+on automatically, and the graphics defaults drop to something a base iPad can
+hold at a steady framerate. Landscape is the intended orientation; portrait
+works and rearranges the controls to suit.
+
+To play fullscreen with no Safari chrome — and offline — tap **Share → Add to
+Home Screen**. The game is a full progressive web app: once it has loaded a
+single time, the whole thing is cached and launches with no network at all.
+
+### Touch controls
+
+| Gesture | Action |
+| --- | --- |
+| Hold and slide on the left | Walk. A movement stick appears under your thumb |
+| Push the stick to its edge | Sprint |
+| Drag on the right | Look around |
+| Press and hold a block | Mine it |
+| Tap | Place the selected block, or use what you tapped |
+| Tap an animal while holding a treat | Tame it |
+| Tap a villager | Trade |
+
+Plus on-screen buttons for `JUMP`, `MINE`, `USE`, `SNEAK`, and — in Creative
+worlds — `FLY` (double-tapping `JUMP` toggles flight too). `INV`, `QUEST`,
+`PETS`, and pause sit in the top-left corner, and the hotbar is tappable.
+
+Settings has a **Touch controls** section for look speed, button size, whether
+taps aim where you touch or at the crosshair, and an on/off switch — so a
+laptop with a touchscreen can opt in, and a tablet with a keyboard can opt out.
+
+### Saves are per-device
+
+Worlds live in the browser's own storage on the device that created them, so
+the iPad and the laptop each keep their own. To move a world between them, use
+**Export JSON** on one device and **Import JSON** on the other; on iPadOS the
+export lands in Files and the import picker reads it back.
+
 ## Controls
 
 ### Movement
@@ -92,6 +136,8 @@ A WebGL2-capable browser is required (Chrome, Firefox, Safari 15+, Edge).
 | Settings | Remap movement, mining, placement, inventory, pets, and quests |
 | `H` or `?` | Show / hide controls overlay |
 
+On a touch device the same overlay lists the touch gestures instead.
+
 Click the canvas once on first load to lock the pointer and enable mouse look.
 
 ## Validation
@@ -99,7 +145,7 @@ Click the canvas once on first load to lock the pointer and enable mouse look.
 Check JavaScript syntax with:
 
 ```sh
-for file in js/*.js test/*.js; do
+for file in js/*.js test/*.js sw.js; do
   node --check "$file" || exit $?
 done
 node --test
@@ -121,6 +167,8 @@ serves the checked-in HTML, CSS, and JavaScript directly.
 The deployment includes:
 
 - a custom domain managed from `wrangler.jsonc`;
+- a post-deploy check that the live headers are still correct and that the
+  installable assets are actually being served;
 - an explicit `.assetsignore` manifest boundary;
 - ETag revalidation through `_headers`;
 - browser security headers including a restrictive Content Security Policy;
@@ -155,9 +203,13 @@ js/chunk-streaming.js / js/chunk-worker.js
                    worker generation, meshing, and bounded rings
 js/player.js       collision, raycast, frustum, inventory UI
 js/input.js        keyboard, mouse, pointer lock, hotbar
+js/touch.js        tablet control layer — stick, look drag, on-screen buttons
 js/quests.js       Quest Book definitions, progress, rewards, and UI
 js/render.js       main render loop, draw passes
 js/main.js         bootstrap
+sw.js              offline cache for the app shell
+manifest.webmanifest, icons/
+                   Home Screen installation
 ```
 
 Scripts are loaded as classic `<script>` tags and share a single global

@@ -22,7 +22,7 @@ jobs:
           package-manager-cache: false
       - name: Check JavaScript syntax
         run: |
-          for file in js/*.js test/*.js; do
+          for file in js/*.js test/*.js sw.js; do
             node --check "$file"
           done
       - name: Run Node tests

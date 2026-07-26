@@ -1339,10 +1339,9 @@ function renderMobs(vp) {
 
 // ====== VILLAGER TRADING ======
 function getPlayerLookVector() {
-    const lookX = -Math.sin(game.player.yaw) * Math.cos(game.player.pitch);
-    const lookY = Math.sin(game.player.pitch);
-    const lookZ = -Math.cos(game.player.yaw) * Math.cos(game.player.pitch);
-    return { x: lookX, y: lookY, z: lookZ };
+    // Delegates to the shared aim vector so touch taps target the mob the
+    // player actually pointed at, not whatever the crosshair happens to cover.
+    return getAimVector();
 }
 
 function findTargetVillager(maxDist = 4) {

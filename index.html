@@ -2,10 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- viewport-fit=cover lets the canvas fill an iPad's rounded display; the
+     scale locks stop Safari double-tap and pinch zoom from fighting the game. -->
+<meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Candy World">
+<meta name="theme-color" content="#1a0a10">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="A candy-themed voxel sandbox you can play in any browser, including on an iPad.">
 <title>Sweet, Sweet World</title>
-<link rel="icon" href="data:,">
-<link rel="stylesheet" href="css/style.css?v=87">
+<link rel="icon" href="icons/icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css?v=89">
 </head>
 <body>
 <canvas id="game"></canvas>
@@ -68,7 +79,13 @@
     <label class="check-setting"><input data-setting="reducedMotion" type="checkbox"> Reduced motion</label>
     <label class="check-setting"><input data-setting="viewBob" type="checkbox"> Camera bob</label>
     <label class="check-setting"><input data-setting="flashing" type="checkbox"> Flashing effects</label>
-    <fieldset><legend>Key remapping</legend>
+    <fieldset id="touch-settings"><legend>Touch controls</legend>
+      <label class="check-setting"><input data-setting="touchControls" type="checkbox"> On-screen controls</label>
+      <label class="check-setting"><input data-setting="touchTapToInteract" type="checkbox"> Tap where you look to mine and place</label>
+      <label>Touch look speed <input data-setting="touchSensitivity" type="range" min="0.0015" max="0.009" step="0.0002"></label>
+      <label>Button size <input data-setting="touchControlScale" type="range" min="0.75" max="1.6" step="0.05"></label>
+    </fieldset>
+    <fieldset id="keybind-settings"><legend>Key remapping</legend>
       <label>Forward <select data-keybind="forward"><option value="KeyW">W</option><option value="ArrowUp">Up arrow</option><option value="KeyI">I</option></select></label>
       <label>Back <select data-keybind="back"><option value="KeyS">S</option><option value="ArrowDown">Down arrow</option><option value="KeyK">K</option></select></label>
       <label>Left <select data-keybind="left"><option value="KeyA">A</option><option value="ArrowLeft">Left arrow</option><option value="KeyJ">J</option></select></label>
@@ -121,6 +138,27 @@
     <div id="held-item-icon"></div>
   </div>
 </div>
+
+<div id="touch-layer" hidden aria-hidden="true">
+  <div id="touch-stick" hidden aria-hidden="true"><div id="touch-stick-knob"></div></div>
+  <div class="touch-cluster touch-menu">
+    <button type="button" data-touch="pause" aria-label="Pause">II</button>
+    <button type="button" data-touch="inventory" aria-label="Open inventory">INV</button>
+    <button type="button" data-touch="quests" aria-label="Open quest book">QUEST</button>
+    <button type="button" data-touch="pets" aria-label="Open pet panel">PETS</button>
+  </div>
+  <!-- Laid out with flex row-reverse, so the first button here is the one
+       nearest the bottom-right corner where the right thumb rests. -->
+  <div class="touch-cluster touch-actions">
+    <button type="button" data-touch="jump" class="touch-round touch-jump" aria-label="Jump">JUMP</button>
+    <button type="button" data-touch="mine" class="touch-round" aria-label="Mine">MINE</button>
+    <button type="button" data-touch="use" class="touch-round" aria-label="Use or place">USE</button>
+    <button type="button" data-touch="sneak" class="touch-round touch-small" aria-label="Sneak or descend">SNEAK</button>
+    <button type="button" data-touch="fly" class="touch-round touch-small" hidden aria-label="Toggle flight">FLY</button>
+  </div>
+</div>
+
+<div id="rotate-hint" hidden aria-hidden="true"><div class="rotate-card"><div class="rotate-icon" aria-hidden="true"></div><strong>Turn your iPad sideways</strong><span>Sweet, Sweet World plays best in landscape.</span></div></div>
 
 <div id="inventory-overlay">
   <div id="inventory-panel">
@@ -230,6 +268,43 @@
       <h3>Controls</h3>
       <button id="controls-close" type="button">Close</button>
     </div>
+    <div id="controls-list-touch">
+      <div class="control-section">
+        <div class="control-section-title">Moving around</div>
+        <div class="control-row"><span class="control-key">Left thumb</span><span class="control-action">Hold and slide anywhere on the left to walk</span></div>
+        <div class="control-row"><span class="control-key">Push far</span><span class="control-action">Sprint</span></div>
+        <div class="control-row"><span class="control-key">Drag right</span><span class="control-action">Look around</span></div>
+        <div class="control-row"><span class="control-key">JUMP</span><span class="control-action">Jump</span></div>
+        <div class="control-row"><span class="control-key">SNEAK</span><span class="control-action">Sneak, or fly down</span></div>
+      </div>
+      <div class="control-section">
+        <div class="control-section-title">Building</div>
+        <div class="control-row"><span class="control-key">Hold a block</span><span class="control-action">Mine whatever you press on</span></div>
+        <div class="control-row"><span class="control-key">Tap</span><span class="control-action">Place a block, or use what you tapped</span></div>
+        <div class="control-row"><span class="control-key">MINE</span><span class="control-action">Mine straight ahead</span></div>
+        <div class="control-row"><span class="control-key">USE</span><span class="control-action">Place or use straight ahead</span></div>
+        <div class="control-row"><span class="control-key">Tap hotbar</span><span class="control-action">Choose what you are holding</span></div>
+      </div>
+      <div class="control-section">
+        <div class="control-section-title">Friends and treats</div>
+        <div class="control-row"><span class="control-key">Tap an animal</span><span class="control-action">Tame it while holding a treat</span></div>
+        <div class="control-row"><span class="control-key">Tap a villager</span><span class="control-action">Trade</span></div>
+        <div class="control-row"><span class="control-key">Tap a treat</span><span class="control-action">Eat it</span></div>
+      </div>
+      <div class="control-section">
+        <div class="control-section-title">Menus</div>
+        <div class="control-row"><span class="control-key">INV</span><span class="control-action">Inventory and crafting</span></div>
+        <div class="control-row"><span class="control-key">QUEST</span><span class="control-action">Quest Book</span></div>
+        <div class="control-row"><span class="control-key">PETS</span><span class="control-action">Pet panel</span></div>
+        <div class="control-row"><span class="control-key">II</span><span class="control-action">Pause and save</span></div>
+      </div>
+      <div class="control-section">
+        <div class="control-section-title">Creative worlds</div>
+        <div class="control-row"><span class="control-key">FLY</span><span class="control-action">Turn flying on and off</span></div>
+        <div class="control-row"><span class="control-key">JUMP ×2</span><span class="control-action">Also toggles flying</span></div>
+        <div class="control-row"><span class="control-key">JUMP / SNEAK</span><span class="control-action">Fly up and down</span></div>
+      </div>
+    </div>
     <div id="controls-list">
       <div class="control-section">
         <div class="control-section-title">Movement</div>
@@ -270,19 +345,19 @@
   </div>
 </div>
 
-<script src="js/core.js?v=90"></script>
+<script src="js/core.js?v=91"></script>
 <script src="js/math.js?v=6"></script>
 <script src="js/noise.js?v=33"></script>
 <script src="js/blocks.js?v=20"></script>
 <script src="js/items.js?v=18"></script>
-<script src="js/state.js?v=95"></script>
+<script src="js/state.js?v=96"></script>
 <script src="js/events.js?v=7"></script>
 <script src="js/audio.js?v=84"></script>
-<script src="js/effects.js?v=74"></script>
+<script src="js/effects.js?v=75"></script>
 <script src="js/tools.js?v=57"></script>
 <script src="js/crafting.js?v=23"></script>
 <script src="js/quests.js?v=84"></script>
-<script src="js/mobs.js?v=86"></script>
+<script src="js/mobs.js?v=87"></script>
 <script src="js/webgl.js?v=33"></script>
 <script src="js/world.js?v=88"></script>
 <script src="js/drops.js?v=14"></script>
@@ -294,12 +369,13 @@
 <script src="js/chunk-streaming.js?v=89"></script>
 <script src="js/persistence-db.js?v=95"></script>
 <script src="js/persistence.js?v=95"></script>
-<script src="js/player.js?v=87"></script>
-<script src="js/input.js?v=86"></script>
-<script src="js/render.js?v=63"></script>
-<script src="js/ui.js?v=95"></script>
+<script src="js/player.js?v=88"></script>
+<script src="js/input.js?v=87"></script>
+<script src="js/touch.js?v=1"></script>
+<script src="js/render.js?v=64"></script>
+<script src="js/ui.js?v=96"></script>
 <script src="js/acceptance-audit.js?v=111"></script>
 <script src="js/world-slots.js?v=95"></script>
-<script src="js/main.js?v=80"></script>
+<script src="js/main.js?v=81"></script>
 </body>
 </html>

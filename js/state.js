@@ -75,6 +75,25 @@ const game = {
     lastSpaceTapTime: 0,
     miningKeyHeld: false,
 
+    // Touch / tablet input (from touch.js). `engaged` is the touch equivalent of
+    // pointer lock: it means the player is actively controlling the world, and
+    // gameplay gates test it alongside game.pointerLocked.
+    touch: {
+        supported: false,
+        active: false,
+        engaged: false,
+        profile: null,
+        strafe: 0,
+        forward: 0,
+        sprint: false,
+        jumpHeld: false,
+        descendHeld: false,
+        mining: false,
+        // CSS-pixel point the player is aiming at, or null to use the crosshair.
+        aimX: null,
+        aimY: null
+    },
+
     // Block interaction state
     targetBlock: null, // {x,y,z, nx,ny,nz, block, dist}
     breakProgress: 0,
@@ -190,6 +209,10 @@ const game = {
         flashingIntensity: 1,
         flashing: true,
         mouseSensitivity: 0.002,
+        touchControls: false,
+        touchSensitivity: 0.0038,
+        touchControlScale: 1,
+        touchTapToInteract: true,
         masterVolume: 0.8,
         effectsVolume: 0.8,
         ambienceVolume: 0.6
@@ -210,6 +233,21 @@ const KEY_BINDING_CHOICES=Object.freeze({
     quests:['KeyQ','KeyG','KeyY']
 });
 
+// ====== DEVICE PROFILE ======
+// Detected before preferences are restored so first run on a tablet can pick
+// graphics defaults the hardware can actually hold.
+game.touch.profile = CandyCore.detectDeviceProfile({
+    userAgent: navigator.userAgent,
+    platform: navigator.platform,
+    maxTouchPoints: navigator.maxTouchPoints,
+    screenWidth: screen.width,
+    screenHeight: screen.height,
+    coarsePointer: typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches,
+    standalone: (typeof matchMedia === 'function' && matchMedia('(display-mode: standalone)').matches) ||
+        navigator.standalone === true
+});
+game.touch.supported = game.touch.profile.touch;
+
 try {
     const rawSettings=localStorage.getItem('candy-world-settings-v1');
     const savedSettings=rawSettings&&rawSettings.length<=65536?JSON.parse(rawSettings):null;
@@ -217,5 +255,17 @@ try {
         game.settings=CandyCore.sanitizeGameSettings(savedSettings,game.settings);
         game.keyBindings=CandyCore.sanitizeKeyBindings(savedSettings.keyBindings,game.keyBindings,KEY_BINDING_CHOICES);
         game.tutorial=CandyCore.sanitizeTutorial(savedSettings.tutorial,game.tutorial);
+    }
+    // Tune graphics for this device exactly once. Every visit rewrites the
+    // preference blob, so "no saved settings" is not a reliable first-run
+    // signal — an explicit marker is. After it is set the player's own choices
+    // in Settings are never overridden again.
+    if(!savedSettings||savedSettings.deviceTuned!==true) {
+        game.settings=CandyCore.recommendedDeviceSettings(game.touch.profile,game.settings);
+    }
+    // Only an explicit stored boolean counts as "the player chose this", so an
+    // iPad that visited before touch controls existed still gets them enabled.
+    if(!savedSettings||typeof savedSettings.touchControls!=='boolean') {
+        game.settings.touchControls=game.touch.profile.primaryTouch;
     }
 } catch(_) { /* malformed preferences fall back safely */ }

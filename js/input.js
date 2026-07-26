@@ -294,6 +294,15 @@ document.addEventListener('mousemove', (e) => {
     game.player.pitch = Math.max(-Math.PI/2 + 0.01, Math.min(Math.PI/2 - 0.01, game.player.pitch));
 });
 
+// Touch has no hover, so the held stack is parked wherever the finger last
+// touched down inside an open panel.
+document.addEventListener('pointerdown', (e) => {
+    if(e.pointerType === 'mouse') return;
+    if(game.inventoryOpen || game.craftingTableOpen || game.furnaceOpen || game.chestOpen) {
+        updateCursorStackPosition(e.clientX, e.clientY);
+    }
+}, { passive: true });
+
 // Pointer lock change — handle both prefixed and unprefixed for Safari
 function handlePointerLockChange() {
     const wasLocked = game.pointerLocked;
@@ -325,6 +334,7 @@ function clearInputState() {
     for(const code of Object.keys(game.keys)) game.keys[code] = false;
     game.mouseDown = [false, false, false];
     game.miningKeyHeld = false;
+    if(typeof CandyTouch !== 'undefined') CandyTouch.clear();
     pendingPointerLockAction = null;
     game.breakProgress = 0;
     game.breakingBlock = null;

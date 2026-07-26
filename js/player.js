@@ -92,6 +92,27 @@ function isChunkInFrustum(cx, cz, planes) {
     return true;
 }
 
+// ====== AIM ======
+// The single source of truth for "what is the player pointing at". Normally the
+// crosshair, but on a tablet a tap or press-and-hold aims at the touched point
+// instead, so blocks, mobs, and villagers all resolve to what the finger hit.
+function getAimVector() {
+    const touchAim = typeof CandyTouch !== 'undefined' ? CandyTouch.aimDirection() : null;
+    if(touchAim) return touchAim;
+    const cosPitch = Math.cos(game.player.pitch);
+    return {
+        x: -Math.sin(game.player.yaw) * cosPitch,
+        y: Math.sin(game.player.pitch),
+        z: -Math.cos(game.player.yaw) * cosPitch
+    };
+}
+
+function updateTargetBlock() {
+    const aim = getAimVector();
+    game.targetBlock = raycast(game.player.x, game.player.y + 1.62, game.player.z, aim.x, aim.y, aim.z, 6);
+    return game.targetBlock;
+}
+
 // ====== DDA RAYCAST ======
 function raycast(ox, oy, oz, dx, dy, dz, maxDist) {
     let x = Math.floor(ox), y = Math.floor(oy), z = Math.floor(oz);
@@ -169,23 +190,33 @@ function updatePlayer(dt) {
     if(game.keys[game.keyBindings.back]) { mx -= fwdX; mz -= fwdZ; }
     if(game.keys[game.keyBindings.left]) { mx -= rightX; mz -= rightZ; }
     if(game.keys[game.keyBindings.right]) { mx += rightX; mz += rightZ; }
+    // The touch stick contributes an analog vector whose length is how far the
+    // thumb pushed, so a gentle nudge walks slowly.
+    if(game.touch.forward || game.touch.strafe) {
+        mx += fwdX * game.touch.forward + rightX * game.touch.strafe;
+        mz += fwdZ * game.touch.forward + rightZ * game.touch.strafe;
+    }
 
     const len = Math.sqrt(mx*mx + mz*mz);
-    const descendKey = game.keys['ShiftLeft'] || game.keys['ShiftRight'] || game.keys['ControlLeft'] || game.keys['ControlRight'];
+    const descendKey = game.keys['ShiftLeft'] || game.keys['ShiftRight'] || game.keys['ControlLeft'] || game.keys['ControlRight'] || game.touch.descendHeld;
+    const jumpKey = game.keys['Space'] || game.touch.jumpHeld;
     let speed = 4.5;
-    const wantsSprint = (game.keys['ShiftLeft'] || game.keys['ShiftRight']) && !game.flyMode;
+    const wantsSprint = (game.keys['ShiftLeft'] || game.keys['ShiftRight'] || game.touch.sprint) && !game.flyMode;
     if(wantsSprint && (typeof canSurvivalSprint !== 'function' || canSurvivalSprint())) speed = 6.75;
     if(typeof getSurvivalMovementSpeedMultiplier === 'function') speed *= getSurvivalMovementSpeedMultiplier();
     if(hasEffect(EFFECT_SPEED)) speed *= 1.5;
     if(len > 0) {
-        mx = (mx / len) * speed;
-        mz = (mz / len) * speed;
+        // Keyboard input is always at least unit length, so clamping to 1 keeps
+        // desktop speed identical while letting a partial stick throw slow down.
+        const throttle = Math.min(1, len);
+        mx = (mx / len) * speed * throttle;
+        mz = (mz / len) * speed * throttle;
     }
 
     if(game.flyMode) {
         const flySpeed = speed * 1.5;
         game.player.vy = 0;
-        if(game.keys['Space']) game.player.vy += flySpeed;
+        if(jumpKey) game.player.vy += flySpeed;
         if(descendKey) game.player.vy -= flySpeed;
         if(game.player.vy !== 0) game.player.onGround = false;
     } else {
@@ -194,13 +225,13 @@ function updatePlayer(dt) {
         if(game.player.vy < -50) game.player.vy = -50;
 
         // Jump
-        if(game.keys['Space'] && game.player.onGround) {
+        if(jumpKey && game.player.onGround) {
             game.player.vy = hasEffect(EFFECT_JUMP) ? 12 : 8;
             game.player.onGround = false;
             if(typeof addSurvivalExertion === 'function') addSurvivalExertion(SURVIVAL_JUMP_HUNGER_COST);
         }
         const bodyBlock=getBlock(Math.floor(game.player.x),Math.floor(game.player.y+.8),Math.floor(game.player.z));
-        if(bodyBlock===WAFER_LADDER){game.player.vy=Math.max(game.player.vy,(game.keys[game.keyBindings.forward]||game.keys.Space)?3:-2);game.player.onGround=false;}
+        if(bodyBlock===WAFER_LADDER){game.player.vy=Math.max(game.player.vy,(game.keys[game.keyBindings.forward]||jumpKey||game.touch.forward>.2)?3:-2);game.player.onGround=false;}
     }
 
     // Move X with auto-step
@@ -497,7 +528,7 @@ function updateFirstPersonPresentation(dt) {
     game.projMatrix = mat4_perspective(Math.PI/180*p.currentFov, game.canvas.width/game.canvas.height,0.1,200);
 
     const held = document.getElementById('held-item');
-    const blocked = isGameplayInputBlocked() || !game.worldLoaded || !game.pointerLocked;
+    const blocked = isGameplayInputBlocked() || !game.worldLoaded || !isLookEngaged();
     if(held) {
         held.hidden = blocked;
         const actionProgress = p.actionTime > 0 ? Math.sin(Math.min(1,p.actionTime/0.3)*Math.PI) : 0;
