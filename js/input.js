@@ -334,7 +334,9 @@ function clearInputState() {
     for(const code of Object.keys(game.keys)) game.keys[code] = false;
     game.mouseDown = [false, false, false];
     game.miningKeyHeld = false;
-    if(typeof CandyTouch !== 'undefined') CandyTouch.clear();
+    // Property lookup, not `typeof`: this file loads before touch.js, where a
+    // bare identifier check would throw instead of falling through.
+    if(window.CandyTouch) window.CandyTouch.clear();
     pendingPointerLockAction = null;
     game.breakProgress = 0;
     game.breakingBlock = null;

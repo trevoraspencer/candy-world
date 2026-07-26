@@ -67,21 +67,6 @@ const CandyTouch = (() => {
         stopHoldMining();
     }
 
-    // ====== AIMING ======
-    // Returns the ray the player is currently aiming along. Defaults to the
-    // crosshair; while a finger is aiming at a specific block it follows that
-    // point instead, so mobs, villagers, and blocks all resolve to what was
-    // actually touched.
-    function aimDirection() {
-        if(!enabled() || game.touch.aimX == null || !game.settings.touchTapToInteract) return null;
-        return CandyCore.screenPointToRayDirection(
-            game.touch.aimX, game.touch.aimY,
-            window.innerWidth, window.innerHeight,
-            game.player.yaw, game.player.pitch,
-            game.presentation.currentFov || game.settings.fov
-        );
-    }
-
     // Runs a use/place/interact at a screen point, mirroring the mouse
     // secondary-action order: interact with a villager first, then blocks/mobs.
     function useAt(x, y) {
@@ -111,7 +96,11 @@ const CandyTouch = (() => {
         const x = event.clientX, y = event.clientY;
         const zone = CandyCore.classifyTouchZone(x, y, window.innerWidth, window.innerHeight);
 
-        if(zone === 'move' && moveId === null) {
+        if(zone === 'move') {
+            // A second finger resting in the stick corner is ignored rather than
+            // promoted to a look pointer — otherwise it would swing the camera
+            // and, after the hold delay, start mining whatever is behind it.
+            if(moveId !== null) return;
             event.preventDefault();
             moveId = event.pointerId;
             originX = x; originY = y;
@@ -372,13 +361,17 @@ const CandyTouch = (() => {
         build,
         sync: syncControls,
         clear: clearTouchInput,
-        aimDirection,
         enabled,
         // True while touch is driving the world. Gameplay gates that used to
         // test only game.pointerLocked test this too.
         get engaged() { return enabled() && game.touch.engaged; }
     };
 })();
+
+// Also published as a window property: files loaded before this one (input.js)
+// must reach it by property lookup, because `typeof CandyTouch` throws rather
+// than returning "undefined" while the const above is in its temporal dead zone.
+window.CandyTouch = CandyTouch;
 
 // Gameplay is "engaged" when the player has committed to controlling the world:
 // pointer lock on a desktop, or a first touch on a tablet.

@@ -489,13 +489,18 @@
     }
 
     // Which control region a new touch belongs to. The move zone is a floating
-    // stick: it materializes wherever the thumb lands in the lower-left area.
+    // stick: it materializes wherever the thumb lands in the lower-left corner.
+    //
+    // It is deliberately only the lower-left, not the whole left half. A thumb
+    // holding a tablet rests low, while the things a player wants to tap —
+    // blocks, animals, villagers — are up around the horizon. Claiming the full
+    // left side would make everything over there untappable.
     function classifyTouchZone(pointX, pointY, width, height, options) {
         const config = options && typeof options === 'object' ? options : {};
         const w = Math.max(1, Number(width) || 1);
         const h = Math.max(1, Number(height) || 1);
         const split = Math.max(.2, Math.min(.8, Number(config.split ?? .45) || 0));
-        const topGuard = Math.max(0, Math.min(.9, Number(config.topGuard ?? .22) || 0));
+        const topGuard = Math.max(0, Math.min(.9, Number(config.topGuard ?? .5) || 0));
         const x = Number(pointX) || 0, y = Number(pointY) || 0;
         if(y < h * topGuard) return 'look';
         return x < w * split ? 'move' : 'look';

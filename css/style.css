@@ -2613,7 +2613,10 @@ html.touch-controls #controls-list-touch .control-key {
 }
 
 /* Keyboard-only settings are noise on a device without a keyboard. */
-html.touch-controls #keybind-settings,
+html.touch-controls #keybind-settings { display: none; }
+/* Deliberately its own rule: :has() only landed in Safari 15.4, and a single
+   unsupported selector invalidates an entire comma-separated list — sharing a
+   rule with the line above would put key remapping back on older iPads. */
 html.touch-controls label:has(> [data-setting="mouseSensitivity"]) { display: none; }
 html:not(.touch-device) #touch-settings { display: none; }
 
@@ -2653,9 +2656,11 @@ html:not(.touch-device) #touch-settings { display: none; }
   60%, 100% { transform: rotate(-90deg); }
 }
 html.reduced-flashing .rotate-icon { animation: none; transform: rotate(-90deg); }
-/* Only nag on a phone-height portrait screen — an iPad in portrait is playable,
-   just less comfortable, so it gets the layout below instead of a blocker. */
-@media (orientation: portrait) and (max-height: 560px) {
+/* Only nag on a phone-sized portrait screen — an iPad in portrait is playable,
+   just less comfortable, so it gets the layout below instead of a blocker.
+   The test is width: in portrait the height is the long edge, so a max-height
+   bound would never match the phones this is meant for. */
+@media (orientation: portrait) and (max-width: 500px) {
   html.touch-controls #rotate-hint:not([hidden]) { display: flex; }
 }
 /* Portrait tablets: pull the clusters in so they never overlap the hotbar. */

@@ -96,9 +96,19 @@ function isChunkInFrustum(cx, cz, planes) {
 // The single source of truth for "what is the player pointing at". Normally the
 // crosshair, but on a tablet a tap or press-and-hold aims at the touched point
 // instead, so blocks, mobs, and villagers all resolve to what the finger hit.
+//
+// Reads game.touch directly rather than calling into touch.js: this file loads
+// first, and `typeof CandyTouch` would throw rather than guard while that const
+// is still in its temporal dead zone.
 function getAimVector() {
-    const touchAim = typeof CandyTouch !== 'undefined' ? CandyTouch.aimDirection() : null;
-    if(touchAim) return touchAim;
+    if(game.touch.aimX != null && game.settings.touchTapToInteract) {
+        return CandyCore.screenPointToRayDirection(
+            game.touch.aimX, game.touch.aimY,
+            window.innerWidth, window.innerHeight,
+            game.player.yaw, game.player.pitch,
+            game.presentation.currentFov || game.settings.fov
+        );
+    }
     const cosPitch = Math.cos(game.player.pitch);
     return {
         x: -Math.sin(game.player.yaw) * cosPitch,

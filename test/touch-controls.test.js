@@ -154,6 +154,21 @@ test('touch zones split move from look and keep the HUD strip clear', () => {
     assert.equal(CandyCore.classifyTouchZone(120, 40, w, h), 'look', 'top strip never grabs the stick');
 });
 
+test('the stick only claims the lower-left, leaving the rest tappable', () => {
+    const w = 1024, h = 768;
+    // Where a thumb actually rests while holding a tablet.
+    assert.equal(CandyCore.classifyTouchZone(100, 700, w, h), 'move');
+    assert.equal(CandyCore.classifyTouchZone(400, 560, w, h), 'move');
+    // Everything at or above the horizon stays tappable, including on the left,
+    // so blocks and animals over there can still be mined and placed on.
+    for(const [x, y] of [[100, 300], [60, 100], [400, 380], [300, 200]]) {
+        assert.equal(CandyCore.classifyTouchZone(x, y, w, h), 'look',
+            `(${x},${y}) is above the thumb rest and must stay tappable`);
+    }
+    // The right side is never the stick, however low the touch is.
+    assert.equal(CandyCore.classifyTouchZone(900, 760, w, h), 'look');
+});
+
 test('taps are separated from look drags by travel and duration', () => {
     assert.equal(CandyCore.isTapGesture(4, 120), true);
     assert.equal(CandyCore.isTapGesture(120, 120), false, 'a long drag is a look, not a tap');
