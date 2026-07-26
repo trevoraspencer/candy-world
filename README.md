@@ -35,9 +35,10 @@ file locally or [play the hosted version](https://candy-world.vemo.org/).
   with a gentle Survival loop: exploring, sprinting, jumping, and mining
   drain hunger; being well-fed heals; an empty hunger meter causes a
   non-lethal sugar crash until you snack again
-- Three named world slots plus duplicate/delete/export/import; legacy-save
-  migration; split, two-generation IndexedDB checkpoints with local fallback
-  and recovery diagnostics
+- Three named world slots plus serialized duplicate/delete/import mutations
+  and JSON export; legacy-save migration into World 1; bounded and validated
+  imports; split, two-generation IndexedDB checkpoints with local fallback,
+  newest-save selection, and recovery diagnostics
 - Built-in performance instrumentation via `performance.mark`/`measure`;
   console logging is off by default—set `ENABLE_PERF_LOGS = true` in
   `js/render.js` to print a summary every 60 frames
@@ -122,6 +123,7 @@ The deployment includes:
 - a custom domain managed from `wrangler.jsonc`;
 - an explicit `.assetsignore` manifest boundary;
 - ETag revalidation through `_headers`;
+- browser security headers including a restrictive Content Security Policy;
 - least-privilege Cloudflare credentials stored only in GitHub Actions
   secrets; and
 - a concurrency guard so overlapping production pushes cannot race.
