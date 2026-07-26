@@ -12,8 +12,11 @@
 # job is fetching same-origin assets into the offline cache, which the global
 # connect-src 'none' would block. It gets its own policy — still same-origin
 # only — instead of loosening the policy for the entire site.
+#
+# Only the CSP is unset here. Every other header from the /* rule above still
+# applies to this path, so the worker keeps the same transport, sniffing, and
+# cache protections as the rest of the site.
 /sw.js
   ! Content-Security-Policy
   Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'
-  Cache-Control: no-cache
   Service-Worker-Allowed: /
