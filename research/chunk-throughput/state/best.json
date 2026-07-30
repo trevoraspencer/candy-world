@@ -1,0 +1,6 @@
+{
+  "score_pipeline_ms_per_chunk": 1625,
+  "chunks_per_sec": 0.6,
+  "provisional": "interim number from a standalone probe; the official harness baseline run is in progress and will replace this",
+  "updatedAt": "2026-07-30T23:59:00Z"
+}
