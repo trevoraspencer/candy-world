@@ -2,6 +2,7 @@
 .github/
 test/
 evidence/
+research/
 node_modules/
 .wrangler/
 .DS_Store
