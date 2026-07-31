@@ -29,6 +29,9 @@ this order:
 | 5 | Mesh: two-pass count-then-fill into preallocated Float32Array | REVERT | n/a | Golden ✓. Separate-median A/B −0.9% (noise). The extra counting pass offset the boxing savings. (The single-pass version in exp 7 is what actually worked.) Reverted. |
 | 6 | Hoist column-constant `entry=noise2D(x*.028+1401,z*.028+1709)` out of the y-loop in generate() | COMMIT | (with 7) | Golden ✓. The JIT was re-executing this y-independent call ~28×/column. Interleaved ratio (40 trials) vs HEAD: median 0.951, IQR 0.923-0.974 — a real ~5% win that separate-median A/B had hidden. |
 | 7 | Mesh: single-pass emit into preallocated Float32Array + subarray (no Array.push boxing, no final copy) | COMMIT | 145.895 | Golden ✓. Replaces Array.push accumulation + `new Float32Array(array)`. Interleaved ratio (40 trials) vs WT-with-exp6: median 0.945, IQR 0.876-0.998 — ~5.5% win. (The single-pass form matters: exp 5's two-pass count-then-fill was neutral because the counting pass cost as much as it saved.) Ratchet certified 155.733→145.895 (6.3%) on a quiet window after exps 6+7 were stacked. |
+| 8 | Mesh: precompute per-face vertex table (FACE_VERTS), flatten corner/UV double-indexing in inner loop | REVERT | n/a | Golden ✓. Interleaved ratio N=24 read 3.0% but N=40 read 1.0% with p75=1.030 — IQR straddles 1.0, so noise. The double-indexing the JIT already optimizes well; flattening to a typed array didn't reliably help. Reverted. |
+| 3b | (re-test) Loop-invariant hoisting in generate() inner y-loop | REVERT | n/a | Re-tested with the rigorous ratio method (N=24): median 0.988, p75=1.013 — noise. Confirms exp 3's original revert; V8 hoists these FP invariants. |
+| 4b | (re-test) faceTile variant-skip | REVERT | n/a | Re-tested via ratio (N=24): median 0.983, p75=1.026 — noise. Most rendered faces are STONE/DIRT/GRASS which still need the hash. Confirms exp 4's revert. |
 
 ## Summary (session converged)
 
@@ -41,22 +44,35 @@ this order:
   1. `a9ef738` — memoize `mixSeed` per (seed, purpose): 935.764 → 233.405 ms/chunk (75%). The single biggest root cause: re-hashing the seed string on every lattice point.
   2. `02e274f` — hoist seed offsets to module scope: 233.405 → 155.733 ms/chunk (33%).
   3. `fce8006` — generate() entry-hoist + single-pass preallocated mesher: 155.733 → 145.895 ms/chunk (6.3%).
-- **Convergence:** experiments 3, 4, 5 ended in REVERT (within the ±1% noise
-  floor under rigorous interleaved-ratio testing). The two wins after that (6, 7)
-  were found by switching from separate-median A/B to interleaved per-trial
-  ratios, which exposed real ~5% wins that the noisier method had hidden. After
-  committing 6+7, the remaining ideas (full mesh FACES flattening, 3D-noise
-  lattice reuse across the y-column sweep) are either at the noise floor or
-  require changes to floating-point evaluation order that the determinism rules
-  forbid.
+- **Convergence:** after the last COMMIT (exps 6+7), experiments 3, 4, and 8 all
+  ended in REVERT under the rigorous interleaved per-trial ratio method (median
+  ratio ~0.99 but p75 ≥ 1.0 in extended runs — IQR straddles 1.0 = noise). That
+  is three consecutive non-COMMIT experiments, meeting the program's definition
+  of done. The wins came from two root causes: (a) re-hashing the seed string on
+  every lattice point (exps 1, 2), and (b) two structural inefficiencies the JIT
+  couldn't fix on its own — a column-constant call re-executed per-y (exp 6) and
+  per-vertex number boxing in the mesher (exp 7). Everything else tried is at the
+  machine's ~±3% measurement noise floor.
+- **Methodology lesson:** separate-median A/B (head median vs candidate median)
+  is corrupted by load drift between the two measurement sets and can hide real
+  ~5% wins (it missed exps 6 and 7). The trustworthy signal on a noisy shared
+  machine is the **interleaved per-trial ratio** (candidate/base back-to-back,
+  alternating order; look at median ratio AND p75 — both must be < 1).
 
 ## Ideas still worth trying later (on a quiet machine)
 
-- **3D-noise lattice reuse in generate():** for each noise type, ix/iz are
-  column-constant across the y-sweep, so adjacent iy cells share corner hashes.
-  High potential value (targets the ~1.3M hash3D calls/chunk) but requires
-  provably IEEE-754-identical corner caching — fiddly and risky.
-- **Full mesh FACES flattening** with precomputed UV/corner tables (hypothesis 7
-  in program.md). Smaller expected payoff now that boxing is gone.
+- **3D-noise lattice reuse in generate()** (program.md hypothesis 4). Measured
+  call counts per chunk: ~306k hash3D (from ~38k noise3D × 8 corners) + ~29k
+  hash2D — hash3D is ~91% of all hashing. For each per-block noise type, ix and
+  iz are column-constant across the y-sweep, so consecutive y-values in the same
+  iy-cell share all 8 corner hashes, and an iy-cell transition only needs 4 new
+  hashes (the old top layer becomes the new bottom). A stateful `ColumnNoise3D`
+  that caches the current iy-cell's 8 corners could cut hash3D by a large factor.
+  This is value-identical by construction (hash values depend only on integer
+  args; the interpolation math is unchanged) but is intricate and should be
+  implemented carefully and validated golden on a quiet machine. High potential
+  payoff — the single biggest remaining lever.
 - **fbm2D inlining for fixed octave counts** (3 and 4). Column-level only, so
   modest payoff vs the per-block noise.
+- **Mesh FACES flattening** (program.md hypothesis 7): tested here as exp 8,
+  reverted (noise). Unlikely to help now that boxing is gone.
