@@ -40,7 +40,7 @@ this order:
 - **Most valuable commits:**
   1. `a9ef738` — memoize `mixSeed` per (seed, purpose): 935.764 → 233.405 ms/chunk (75%). The single biggest root cause: re-hashing the seed string on every lattice point.
   2. `02e274f` — hoist seed offsets to module scope: 233.405 → 155.733 ms/chunk (33%).
-  3. `_pending_` — generate() entry-hoist + single-pass preallocated mesher: 155.733 → 145.895 ms/chunk (6.3%).
+  3. `fce8006` — generate() entry-hoist + single-pass preallocated mesher: 155.733 → 145.895 ms/chunk (6.3%).
 - **Convergence:** experiments 3, 4, 5 ended in REVERT (within the ±1% noise
   floor under rigorous interleaved-ratio testing). The two wins after that (6, 7)
   were found by switching from separate-median A/B to interleaved per-trial
