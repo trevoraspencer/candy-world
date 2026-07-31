@@ -50,7 +50,7 @@ const game = {
         x: 128, y: 50, z: 128,
         vx: 0, vy: 0, vz: 0,
         yaw: 0, pitch: 0,
-        onGround: false,
+        onGround: false, inWater: false,
         width: 0.6, height: 1.8
     },
     persistenceMovement:{x:128,z:128,elapsed:0},
@@ -119,6 +119,7 @@ const game = {
     fogR: 1.0,
     fogG: 0.82,
     fogB: 0.86,
+    renderFogColor: [1.0, 0.82, 0.86],
     sunDirection: [0.35, 0.82, 0.45],
     weather: { type: 'clear', intensity: 0, scheduleIndex: -1 },
 
@@ -185,8 +186,9 @@ const game = {
         actionTime: 0,
         labelUntil: 0,
         heldItemId: null,
-        currentFov: 70
-        ,stepDistance:0
+        currentFov: 70,
+        cameraInWater: false,
+        stepDistance: 0
     },
 
     // Persistence state (from persistence.js)

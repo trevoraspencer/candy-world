@@ -86,15 +86,15 @@ const GLSL_UVP_DECL = 'uniform mat4 uVP;\n';
 const GLSL_TRANSFORM = '    gl_Position = uVP * vec4(aPos, 1.0);\n';
 
 // Vertex shader: camera position + fog varying declarations
-const GLSL_CAM_DECL = 'uniform vec3 uCamPos;\n';
+const GLSL_CAM_DECL = 'uniform vec3 uCamPos;\nuniform float uUnderwater;\n';
 const GLSL_FOG_VARYING_OUT = 'out float vFog;\n';
 
 // Fragment shader: fog varying input + daylight/fog color declarations
 const GLSL_FOG_VARYING_IN = 'in float vFog;\n';
-const GLSL_DAYLIGHT_FOG_DECL = 'uniform float uDaylight;\nuniform vec3 uFogColor;\n';
+const GLSL_DAYLIGHT_FOG_DECL = 'uniform float uDaylight;\nuniform vec3 uFogColor;\nuniform float uUnderwater;\n';
 
 // Fragment shader: apply fog to color (assumes 'color' vec3 is defined)
-const GLSL_APPLY_FOG = '    color = mix(color, uFogColor, vFog);\n';
+const GLSL_APPLY_FOG = '    color = mix(color, uFogColor, max(vFog, uUnderwater * 0.24));\n';
 
 /**
  * Generate fog distance + clamp calculation GLSL code.
@@ -102,7 +102,7 @@ const GLSL_APPLY_FOG = '    color = mix(color, uFogColor, vFog);\n';
  * @returns {string} GLSL code computing distance and fog factor
  */
 function fogCalc(posExpr) {
-    return '    float dist = distance(' + posExpr + ', uCamPos);\n    vFog = smoothstep(52.0, 84.0, dist);\n';
+    return '    float dist = distance(' + posExpr + ', uCamPos);\n    vFog = smoothstep(mix(52.0, 3.0, uUnderwater), mix(84.0, 18.0, uUnderwater), dist);\n';
 }
 
 /**
@@ -172,7 +172,7 @@ const terrainFS = GLSL_PREAMBLE +
     'void main() {\n' +
     '    vec4 tex = texture(uAtlas, vUV);\n' +
     '    if(tex.a < 0.01) discard;\n' +
-    '    float illumination = max(0.045, max(vVoxelLight.x * uDaylight, vVoxelLight.y));\n' +
+    '    float illumination = max(0.075, max(vVoxelLight.x * uDaylight, vVoxelLight.y));\n' +
     '    vec3 linearColor = pow(tex.rgb, vec3(2.2)) * vLight * illumination;\n' +
     '    vec3 color = pow(max(linearColor, vec3(0.0)), vec3(1.0 / 2.2));\n' +
     '    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));\n' +
@@ -191,7 +191,7 @@ const waterVS = GLSL_PREAMBLE +
     GLSL_FOG_VARYING_OUT +
     'void main() {\n' +
     '    vec3 pos = aPos;\n' +
-    '    if(aMaterial < 0.5) pos.y -= 0.08 + sin(aPos.x * 0.7 + aPos.z * 0.5 + uTime * 1.6) * 0.025;\n' +
+    '    if(aMaterial < 0.5 && aNorm > 2.5 && aNorm < 3.5) pos.y -= 0.10 + sin(aPos.x * 0.55 + aPos.z * 0.42 + uTime * 1.25) * 0.018;\n' +
     '    gl_Position = uVP * vec4(pos, 1.0);\n' +
     '    vUV = aUV + (aMaterial < 0.5 ? vec2(uTime * 0.003, sin(uTime * 0.7 + aPos.x) * 0.0008) : vec2(0.0));\n' +
     '    vLight = 0.8;\n' +
@@ -208,10 +208,11 @@ const waterFS = GLSL_PREAMBLE +
     'out vec4 fragColor;\n' +
     'void main() {\n' +
     '    vec4 tex = texture(uAtlas, vUV);\n' +
-    '    float illumination = max(0.06, max(vVoxelLight.x * uDaylight, vVoxelLight.y));\n' +
+    '    float illumination = max(0.08, max(vVoxelLight.x * uDaylight, vVoxelLight.y));\n' +
     '    vec3 color = pow(pow(tex.rgb, vec3(2.2)) * vLight * illumination, vec3(1.0 / 2.2));\n' +
+    '    if(vMaterial < 0.5) color = mix(color, vec3(0.10, 0.43, 0.56), 0.38);\n' +
     GLSL_APPLY_FOG +
-    '    float alpha = vMaterial < 0.5 ? 0.58 : max(0.18, tex.a * 0.72);\n' +
+    '    float alpha = vMaterial < 0.5 ? 0.70 : max(0.18, tex.a * 0.72);\n' +
     '    fragColor = vec4(color, alpha);\n' +
     '}\n';
 
@@ -268,10 +269,10 @@ if(!game.terrainProgram || !waterProgram || !game.lineProgram || !game.mobProgra
 }
 
 // Get uniform locations via shared helper
-const tUni = getUniforms(game.terrainProgram, ['uVP', 'uCamPos', 'uAtlas', 'uDaylight', 'uFogColor', 'uSunDir']);
-const wUni = getUniforms(waterProgram, ['uVP', 'uCamPos', 'uAtlas', 'uDaylight', 'uFogColor', 'uTime']);
+const tUni = getUniforms(game.terrainProgram, ['uVP', 'uCamPos', 'uAtlas', 'uDaylight', 'uFogColor', 'uSunDir', 'uUnderwater']);
+const wUni = getUniforms(waterProgram, ['uVP', 'uCamPos', 'uAtlas', 'uDaylight', 'uFogColor', 'uTime', 'uUnderwater']);
 const lUni = getUniforms(game.lineProgram, ['uVP', 'uColor']);
-const mUni = getUniforms(game.mobProgram, ['uVP', 'uCamPos', 'uDaylight', 'uFogColor']);
+const mUni = getUniforms(game.mobProgram, ['uVP', 'uCamPos', 'uDaylight', 'uFogColor', 'uUnderwater']);
 
 // Attribute locations (cached once after link — don't query inside hot loops)
 const tAPos = game.gl.getAttribLocation(game.terrainProgram, 'aPos');

@@ -340,6 +340,21 @@
     }
     function transferBetween(sourceSlots,destinationSlots,sourceIndex,getMaxStack){const source=cloneSlots(sourceSlots),destination=cloneSlots(destinationSlots),stack=source[sourceIndex];if(!stack)return{ok:false,source:cloneSlots(sourceSlots),destination:cloneSlots(destinationSlots),moved:0};let remaining=stack.count,max=Math.max(1,(getMaxStack||(()=>64))(stack.id)||1);for(const slot of destination){if(!slot||slot.id!==stack.id||!stackMetadataMatches(slot,stack)||slot.count>=max)continue;const amount=Math.min(remaining,max-slot.count);slot.count+=amount;remaining-=amount;if(!remaining)break;}for(let i=0;i<destination.length&&remaining;i++){if(destination[i])continue;const amount=Math.min(remaining,max);destination[i]=Object.assign({id:stack.id,count:amount},Number.isFinite(stack.durability)?{durability:stack.durability}:{});remaining-=amount;}const moved=stack.count-remaining;source[sourceIndex]=remaining?Object.assign({id:stack.id,count:remaining},Number.isFinite(stack.durability)?{durability:stack.durability}:{}):null;return{ok:moved>0,source,destination,moved};}
     function computeMotionSubsteps(dx,dy,dz,maxDistance){const limit=Math.max(.01,Number(maxDistance)||.25),steps=Math.max(1,Math.ceil(Math.max(Math.abs(dx||0),Math.abs(dy||0),Math.abs(dz||0))/limit));return{steps,dx:(dx||0)/steps,dy:(dy||0)/steps,dz:(dz||0)/steps};}
+    function advancePlayerVerticalVelocity(velocity,dt,options){
+        const current=Number.isFinite(velocity)?velocity:0,elapsed=Math.max(0,Number(dt)||0),state=options&&typeof options==='object'?options:{};
+        if(state.inWater){
+            let next=Math.max(-4,current);
+            const force=-3.5+(state.jumpHeld?13:0)-(state.descendHeld?8:0);
+            next=(next+force*elapsed)*Math.pow(.8,elapsed*20);
+            return Math.max(-4,Math.min(3.2,next));
+        }
+        return Math.max(-50,current-28*elapsed);
+    }
+    function attenuateVoxelLight(emission,distance,radius){
+        const strength=Math.max(0,Number(emission)||0),travel=Math.max(0,Number(distance)||0),range=Math.max(1,Number(radius)||12);
+        if(travel>range)return 0;
+        return strength*Math.max(0,1-travel/(range+1));
+    }
     function distributeStack(slots,cursor,indices,getMaxStack){const next=cloneSlots(slots),held=cursor&&Number.isInteger(cursor.id)&&cursor.count>0?{...cursor}:null;if(!held)return{slots:next,cursor:null,moved:0};const unique=[...new Set(indices||[])].filter(index=>Number.isInteger(index)&&index>=0&&index<next.length),max=Math.max(1,(getMaxStack||(()=>64))(held.id)||1);let moved=0,progress=true;while(held.count>0&&progress){progress=false;for(const index of unique){const slot=next[index];if(slot&&(slot.id!==held.id||!stackMetadataMatches(slot,held)||slot.count>=max))continue;if(slot)slot.count++;else next[index]=Object.assign({id:held.id,count:1},Number.isFinite(held.durability)?{durability:held.durability}:{});held.count--;moved++;progress=true;if(!held.count)break;}}return{slots:next,cursor:held.count?held:null,moved};}
     function isCurrentSaveGeneration(captured,current){return Number.isInteger(captured)&&captured===current;}
     async function writeToDurableBackends(writeLocalStorage,writeIndexedDb) {
@@ -572,6 +587,8 @@
         sanitizeTutorial,
         transferBetween,
         computeMotionSubsteps,
+        advancePlayerVerticalVelocity,
+        attenuateVoxelLight,
         distributeStack,
         isCurrentSaveGeneration,
         writeToDurableBackends,

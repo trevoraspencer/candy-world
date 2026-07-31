@@ -1444,7 +1444,7 @@ button.craft-status {
 .world-slot-actions{display:flex;flex-wrap:wrap;gap:6px}.world-slot-actions button{font-size:.78rem}.world-slot-actions #delete-world{color:#8b1738}
 .durability-bar{position:absolute;left:4px;right:4px;bottom:3px;height:3px;background:linear-gradient(90deg,#5ee477 calc(var(--durability)*100%),#51263d 0);border-radius:2px;pointer-events:none}
 #creative-inventory-tools{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 8px}#creative-inventory-tools[hidden]{display:none}#creative-inventory-tools input{max-width:150px}
-#audit-controls{position:fixed;z-index:30;top:8px;left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px;background:#fff8;border:1px solid #8d3f73;border-radius:8px;font-size:.75rem}#audit-controls[hidden]{display:none}
+#audit-controls{position:fixed;z-index:19;top:8px;left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;flex-wrap:wrap;padding:6px;background:#fff8;border:1px solid #8d3f73;border-radius:8px;font-size:.75rem}#audit-controls[hidden]{display:none}
 @media (max-width:480px){#hud{transform:scale(1)!important;transform-origin:center bottom!important}#action-helper{max-width:calc(100vw - 20px);box-sizing:border-box}#hotbar{max-width:100vw}#selected-item-name{max-width:90vw;text-align:center}}
 
 .quest-entry:hover {

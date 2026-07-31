@@ -1309,7 +1309,8 @@ function renderMobs(vp) {
     game.gl.uniformMatrix4fv(mUni.uVP, false, vp);
     game.gl.uniform3f(mUni.uCamPos, game.player.x, game.player.y + 1.62, game.player.z);
     game.gl.uniform1f(mUni.uDaylight, game.daylight);
-    game.gl.uniform3f(mUni.uFogColor, game.fogR, game.fogG, game.fogB);
+    game.gl.uniform1f(mUni.uUnderwater,game.presentation.cameraInWater?1:0);
+    game.gl.uniform3f(mUni.uFogColor,game.renderFogColor[0],game.renderFogColor[1],game.renderFogColor[2]);
 
     if (!mobVAO) {
         mobVAO = game.gl.createVertexArray();

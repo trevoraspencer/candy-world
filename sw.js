@@ -9,7 +9,7 @@
 //
 // Bump CACHE_VERSION whenever the shell changes. Everything from an older
 // version is deleted on activate, so a bad cache can never outlive a deploy.
-const CACHE_VERSION = 'candy-world-v1';
+const CACHE_VERSION = 'candy-world-v2';
 
 // The exact URLs index.html requests, query strings included: the `?v=` suffix
 // is the app's cache-busting scheme, so a bumped script is simply a new entry.
@@ -20,22 +20,22 @@ const APP_SHELL = [
     './icons/icon-192.png',
     './icons/icon-512.png',
     './icons/apple-touch-icon.png',
-    './css/style.css?v=90',
-    './js/core.js?v=93',
+    './css/style.css?v=91',
+    './js/core.js?v=94',
     './js/math.js?v=6',
     './js/noise.js?v=33',
     './js/blocks.js?v=20',
     './js/items.js?v=18',
-    './js/state.js?v=96',
+    './js/state.js?v=98',
     './js/events.js?v=7',
     './js/audio.js?v=84',
     './js/effects.js?v=75',
     './js/tools.js?v=57',
     './js/crafting.js?v=23',
     './js/quests.js?v=84',
-    './js/mobs.js?v=87',
-    './js/webgl.js?v=33',
-    './js/world.js?v=88',
+    './js/mobs.js?v=89',
+    './js/webgl.js?v=35',
+    './js/world.js?v=89',
     './js/drops.js?v=14',
     './js/oven.js?v=64',
     './js/utilities.js?v=83',
@@ -45,13 +45,13 @@ const APP_SHELL = [
     './js/chunk-streaming.js?v=89',
     './js/persistence-db.js?v=95',
     './js/persistence.js?v=96',
-    './js/player.js?v=89',
+    './js/player.js?v=90',
     './js/input.js?v=88',
     './js/touch.js?v=2',
-    './js/render.js?v=64',
+    './js/render.js?v=66',
     './js/ui.js?v=97',
-    './js/acceptance-audit.js?v=111',
-    './js/world-slots.js?v=95',
+    './js/acceptance-audit.js?v=113',
+    './js/world-slots.js?v=100',
     './js/main.js?v=81',
     './js/chunk-worker.js'
 ];

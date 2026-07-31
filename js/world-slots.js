@@ -59,6 +59,7 @@ function initializeWorldSlotPicker(){
         };
         document.getElementById('audit-travel').addEventListener('click',()=>{
             if(!game.worldLoaded)return;
+            game.combat.dead=false;game.combat.invulnerableTime=8;game.playerHealth=20;game.survival.drownTimer=0;setMetaVisible('respawn-overlay',false);updateHearts();
             const x=Math.floor(game.player.x),y=Math.max(1,Math.floor(game.player.y)-1),z=Math.floor(game.player.z);
             game.auditTravel={origin:{x:game.player.x,y:game.player.y,z:game.player.z},marker:{x,y,z},original:getBlock(x,y,z)};
             setBlock(x,y,z,FROSTING_PINK);
@@ -83,6 +84,12 @@ function initializeWorldSlotPicker(){
             game.weather.auditForced=true;
             markScenario('heavy-weather');
         });
+        document.getElementById('audit-jump').addEventListener('click',()=>{
+            if(!game.worldLoaded||game.paused||game.flyMode||game.player.inWater)return;
+            game.keys.Space=true;
+            setTimeout(()=>{game.keys.Space=false;},140);
+            markScenario('jump-arc');
+        });
         document.getElementById('audit-cave').addEventListener('click',()=>{
             if(!game.worldLoaded)return;
             const x=Math.floor(game.player.x),z=Math.floor(game.player.z),y=12;
@@ -95,6 +102,30 @@ function initializeWorldSlotPicker(){
             game.player.pitch=0;
             game.player.vx=game.player.vy=game.player.vz=0;
             markScenario('cave-lighting');
+        });
+        document.getElementById('audit-water').addEventListener('click',()=>{
+            if(!game.worldLoaded)return;
+            game.combat.dead=false;game.paused=false;game.playerHealth=20;game.survival.drownTimer=0;setMetaVisible('respawn-overlay',false);updateHearts();
+            const cx=Math.floor(game.player.x),cz=Math.floor(game.player.z)-8,baseY=Math.max(4,Math.min(CHUNK_H-8,Math.floor(game.player.y)-1));
+            for(let dz=-5;dz<=5;dz++)for(let dx=-5;dx<=5;dx++)for(let dy=0;dy<=5;dy++){
+                const boundary=Math.abs(dx)===5||Math.abs(dz)===5;
+                let block=AIR;
+                if(dy===0||(boundary&&dy<=3))block=GLASS;
+                else if(!boundary&&dy<=3)block=WATER;
+                setBlock(cx+dx,baseY+dy,cz+dz,block);
+            }
+            for(let dz=6;dz<=8;dz++)for(let dx=-3;dx<=3;dx++)for(let dy=3;dy<=7;dy++)setBlock(cx+dx,baseY+dy,cz+dz,dy===3?PLANKS:AIR);
+            game.auditWater={x:cx+.5,y:baseY+1.15,z:cz+.5};
+            Object.assign(game.player,{x:cx+.5,y:baseY+4,z:cz+7.5,yaw:0,pitch:-.18,vx:0,vy:0,vz:0,onGround:false,inWater:false});
+            game.flyMode=false;
+            markScenario('water-surface');
+        });
+        document.getElementById('audit-underwater').addEventListener('click',()=>{
+            if(!game.worldLoaded||!game.auditWater){status.textContent='Run Audit water first.';return;}
+            game.survival.drownTimer=0;
+            Object.assign(game.player,game.auditWater,{yaw:0,pitch:.05,vx:0,vy:0,vz:0,onGround:false,inWater:true});
+            game.flyMode=false;
+            markScenario('underwater');
         });
         document.getElementById('audit-corrupt-save').addEventListener('click',async()=>{
             game.paused=true;

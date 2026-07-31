@@ -7,10 +7,13 @@ function runGameplayAcceptanceAudit(status){
     const results={},px=Math.floor(game.player.x),pz=Math.floor(game.player.z),surface=Math.floor(findGround(px,pz));
 
     const lightX=(px>>4)*16+15,lightY=Math.min(CHUNK_H-3,surface+2),lightZ=pz;
+    const lightKey=worldPositionKey(lightX,lightY,lightZ),probeX=lightX+2,beforeLight=getBlockLightAt(probeX,lightY,lightZ);
     setBlock(lightX,lightY,lightZ,LOLLIPOP_LAMP);
-    results.crossChunkLight=getBlockLightAt(lightX+2,lightY,lightZ)>0;
+    const withLight=getBlockLightAt(probeX,lightY,lightZ);
+    results.crossChunkLight=game.lightSources.has(lightKey)&&withLight+1e-6>=CandyCore.attenuateVoxelLight(BLOCK_REGISTRY[LOLLIPOP_LAMP].emission,2,BLOCK_LIGHT_RADIUS);
     setBlock(lightX,lightY,lightZ,AIR);
-    results.lightRemoval=getBlockLightAt(lightX+2,lightY,lightZ)===0;
+    const afterLight=getBlockLightAt(probeX,lightY,lightZ);
+    results.lightRemoval=!game.lightSources.has(lightKey)&&afterLight<=beforeLight+1e-6&&afterLight<=withLight+1e-6;
 
     const ovenPos={x:px+2,y:Math.floor(findGround(px+2,pz)),z:pz};
     setBlock(ovenPos.x,ovenPos.y,ovenPos.z,FURNACE);
@@ -19,6 +22,7 @@ function runGameplayAcceptanceAudit(status){
     simulateOven(ovenPos,oven,recipe.smeltTime+.2);
     results.oven=oven.output?.id===recipe.outputId&&oven.output.count===recipe.outputCount&&oven.input===null;
 
+    const previousDrops=game.itemDrops.map(drop=>({...drop}));game.itemDrops.length=0;
     const farmX=px-2,farmZ=pz,farmY=Math.floor(findGround(farmX,farmZ));
     setBlock(farmX,farmY,farmZ,FROSTING_SOIL);setBlock(farmX+1,farmY,farmZ,WATER);plantCrop(farmX,farmY+1,farmZ,COOKIE_CROP);
     const crop=getBlockState(farmX,farmY+1,farmZ,true);crop.growth=CROP_MAX_STAGE;
@@ -36,13 +40,14 @@ function runGameplayAcceptanceAudit(status){
     results.combat=mob.dead&&game.mobs.length===mobCount-1;
 
     game.inventory.length=36;for(let i=0;i<36;i++)game.inventory[i]=null;
-    spawnItemDrop(ITEM_COOKIE,1,game.player.x,game.player.y+1,game.player.z,{x:0,y:0,z:0});const pickup=game.itemDrops.at(-1);pickup.age=1;updateItemDrops(.05);
-    results.pickup=game.inventory.some(slot=>slot?.id===ITEM_COOKIE)&&!game.itemDrops.includes(pickup);
+    const pickupSpawned=spawnItemDrop(ITEM_COOKIE,1,game.player.x,game.player.y+1,game.player.z,{x:0,y:0,z:0}),pickup=pickupSpawned?game.itemDrops.at(-1):null;if(pickup){pickup.age=1;updateItemDrops(.05);}
+    results.pickup=pickupSpawned&&game.inventory.some(slot=>slot?.id===ITEM_COOKIE)&&!game.itemDrops.includes(pickup);
 
     const bedY=Math.floor(findGround(px+3,pz));setBlock(px+3,bedY,pz,MARSHMALLOW_BED);game.dayTime=DAY_CYCLE_LENGTH*.7;
     interactUtilityBlock({x:px+3,y:bedY,z:pz,block:MARSHMALLOW_BED});
     results.sleep=game.dayTime<DAY_CYCLE_LENGTH*.2&&Math.abs(game.spawnPoint.x-(px+3.5))<.01;
 
+    game.itemDrops.length=0;game.itemDrops.push(...previousDrops);
     const passed=Object.values(results).every(Boolean),failed=Object.keys(results).filter(key=>!results[key]);document.documentElement.dataset.systemAudit=Object.entries(results).map(([key,value])=>key+':'+(value?'pass':'fail')).join(',');
     status.textContent=passed?'Gameplay systems passed: '+Object.keys(results).join(', '):'Gameplay systems failed: '+failed.join(', ');scheduleSaveGame();return results;
 }

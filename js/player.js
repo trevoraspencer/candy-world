@@ -183,6 +183,16 @@ function aabbOverlapsSolid(aabb) {
     return false;
 }
 
+function aabbOverlapsBlock(aabb,blockId) {
+    const x0=Math.floor(aabb.x0),y0=Math.floor(aabb.y0),z0=Math.floor(aabb.z0);
+    const x1=Math.ceil(aabb.x1)-1,y1=Math.ceil(aabb.y1)-1,z1=Math.ceil(aabb.z1)-1;
+    for(let y=y0;y<=y1;y++)for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){
+        if(getBlock(x,y,z)!==blockId)continue;
+        if(aabb.x0<x+1&&aabb.x1>x&&aabb.y0<y+1&&aabb.y1>y&&aabb.z0<z+1&&aabb.z1>z)return true;
+    }
+    return false;
+}
+
 function highestSupportY(px,pz,aroundY){const hw=game.player.width/2,x0=Math.floor(px-hw),x1=Math.ceil(px+hw)-1,z0=Math.floor(pz-hw),z1=Math.ceil(pz+hw)-1;let top=-Infinity;for(let y=Math.max(0,Math.floor(aroundY)-2);y<=Math.min(CHUNK_H-1,Math.floor(aroundY)+1);y++)for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++)for(const box of getBlockCollisionBoxes(getBlock(x,y,z),x,y,z)){if(px+hw>x+box[0]&&px-hw<x+box[3]&&pz+hw>z+box[2]&&pz-hw<z+box[5]){const candidate=y+box[4];if(candidate<=aroundY+.3)top=Math.max(top,candidate);}}return top;}
 
 function updatePlayer(dt) {
@@ -209,12 +219,16 @@ function updatePlayer(dt) {
 
     const len = Math.sqrt(mx*mx + mz*mz);
     const descendKey = game.keys['ShiftLeft'] || game.keys['ShiftRight'] || game.keys['ControlLeft'] || game.keys['ControlRight'] || game.touch.descendHeld;
+    const swimDownKey = game.keys['ControlLeft'] || game.keys['ControlRight'] || game.touch.descendHeld;
     const jumpKey = game.keys['Space'] || game.touch.jumpHeld;
+    const inWater=aabbOverlapsBlock(playerAABB(game.player.x,game.player.y+.02,game.player.z),WATER);
+    game.player.inWater=inWater;
     let speed = 4.5;
     const wantsSprint = (game.keys['ShiftLeft'] || game.keys['ShiftRight'] || game.touch.sprint) && !game.flyMode;
     if(wantsSprint && (typeof canSurvivalSprint !== 'function' || canSurvivalSprint())) speed = 6.75;
     if(typeof getSurvivalMovementSpeedMultiplier === 'function') speed *= getSurvivalMovementSpeedMultiplier();
     if(hasEffect(EFFECT_SPEED)) speed *= 1.5;
+    if(inWater)speed*=.45;
     if(len > 0) {
         // Keyboard input is always at least unit length, so clamping to 1 keeps
         // desktop speed identical while letting a partial stick throw slow down.
@@ -230,13 +244,12 @@ function updatePlayer(dt) {
         if(descendKey) game.player.vy -= flySpeed;
         if(game.player.vy !== 0) game.player.onGround = false;
     } else {
-        // Gravity
-        game.player.vy -= 20 * dt;
-        if(game.player.vy < -50) game.player.vy = -50;
+        game.player.vy=CandyCore.advancePlayerVerticalVelocity(game.player.vy,dt,{inWater,jumpHeld:inWater&&jumpKey,descendHeld:inWater&&swimDownKey});
 
-        // Jump
-        if(jumpKey && game.player.onGround) {
-            game.player.vy = hasEffect(EFFECT_JUMP) ? 12 : 8;
+        // A normal jump is a compact 1.25-block arc. In water, Space applies
+        // continuous swim lift instead of repeatedly firing a ground jump.
+        if(!inWater && jumpKey && game.player.onGround) {
+            game.player.vy = hasEffect(EFFECT_JUMP) ? 12 : 8.4;
             game.player.onGround = false;
             if(typeof addSurvivalExertion === 'function') addSurvivalExertion(SURVIVAL_JUMP_HUNGER_COST);
         }
@@ -244,14 +257,15 @@ function updatePlayer(dt) {
         if(bodyBlock===WAFER_LADDER){game.player.vy=Math.max(game.player.vy,(game.keys[game.keyBindings.forward]||jumpKey||game.touch.forward>.2)?3:-2);game.player.onGround=false;}
     }
 
-    // Move X with auto-step
+    const stepHeight=.6;
+    // Move X with a half-block auto-step for slabs and stairs. Full blocks
+    // require a real jump instead of snapping the player upward.
     const newX = game.player.x + mx * dt;
     if(!aabbOverlapsSolid(playerAABB(newX, game.player.y, game.player.z))) {
         game.player.x = newX;
-    } else if(game.player.onGround && !aabbOverlapsSolid(playerAABB(newX, game.player.y + 1.0, game.player.z))) {
-        // Auto-step up 1 block
+    } else if(!inWater&&game.player.onGround&&!aabbOverlapsSolid(playerAABB(game.player.x,game.player.y+stepHeight,game.player.z))&&!aabbOverlapsSolid(playerAABB(newX,game.player.y+stepHeight,game.player.z))) {
         game.player.x = newX;
-        game.player.y += 1.0;
+        game.player.y += stepHeight;
         game.player.onGround = false;
     }
 
@@ -266,7 +280,7 @@ function updatePlayer(dt) {
             game.player.onGround = true;
             const support=highestSupportY(game.player.x,game.player.z,game.player.y);
             if(Number.isFinite(support))game.player.y=support;
-            if(impactVelocity < -11) damagePlayer(Math.floor((Math.abs(impactVelocity)-10)*.7),{type:'fall'});
+            if(!inWater&&impactVelocity < -11) damagePlayer(Math.floor((Math.abs(impactVelocity)-10)*.7),{type:'fall'});
         }
         game.player.vy = 0;
     }
@@ -275,10 +289,9 @@ function updatePlayer(dt) {
     const newZ = game.player.z + mz * dt;
     if(!aabbOverlapsSolid(playerAABB(game.player.x, game.player.y, newZ))) {
         game.player.z = newZ;
-    } else if(game.player.onGround && !aabbOverlapsSolid(playerAABB(game.player.x, game.player.y + 1.0, newZ))) {
-        // Auto-step up 1 block
+    } else if(!inWater&&game.player.onGround&&!aabbOverlapsSolid(playerAABB(game.player.x,game.player.y+stepHeight,game.player.z))&&!aabbOverlapsSolid(playerAABB(game.player.x,game.player.y+stepHeight,newZ))) {
         game.player.z = newZ;
-        game.player.y += 1.0;
+        game.player.y += stepHeight;
         game.player.onGround = false;
     }
 

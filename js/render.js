@@ -91,6 +91,11 @@ function render(now) {
     const lookY = Math.sin(game.player.pitch);
     const lookZ = -Math.cos(game.player.yaw) * Math.cos(game.player.pitch);
     updateTargetBlock();
+    const cameraInWater=getBlock(Math.floor(camX),Math.floor(camY),Math.floor(camZ))===WATER;
+    game.presentation.cameraInWater=cameraInWater;
+    game.renderFogColor[0]=cameraInWater ? .055 : game.fogR;
+    game.renderFogColor[1]=cameraInWater ? .24 : game.fogG;
+    game.renderFogColor[2]=cameraInWater ? .32 : game.fogB;
 
     // Block breaking
     const miningActive = game.miningKeyHeld || (game.mouseDown[0] && game.pointerLocked) || game.touch.mining;
@@ -165,11 +170,11 @@ function render(now) {
     const stormSky = 1 - stormIntensity * 0.40;
     game.gl.uniform3f(
         skyUni.uTop,
-        game.skyR * 0.76 * stormSky,
-        game.skyG * 0.82 * stormSky,
-        game.skyB * 0.96 * (1 - stormIntensity * 0.28)
+        cameraInWater ? .025 : game.skyR * 0.76 * stormSky,
+        cameraInWater ? .11 : game.skyG * 0.82 * stormSky,
+        cameraInWater ? .18 : game.skyB * 0.96 * (1 - stormIntensity * 0.28)
     );
-    game.gl.uniform3f(skyUni.uHorizon, game.fogR, game.fogG, game.fogB);
+    game.gl.uniform3f(skyUni.uHorizon,game.renderFogColor[0],game.renderFogColor[1],game.renderFogColor[2]);
     game.gl.uniform1f(skyUni.uDayT, game.dayTime / DAY_CYCLE_LENGTH);
     game.gl.uniform1f(skyUni.uDaylight, game.daylight);
     game.gl.uniform3f(skyUni.uSunDir, game.sunDirection[0], game.sunDirection[1], game.sunDirection[2]);
@@ -208,8 +213,9 @@ function render(now) {
     game.gl.uniformMatrix4fv(tUni.uVP, false, vpMatrix);
     game.gl.uniform3f(tUni.uCamPos, camX, camY, camZ);
     game.gl.uniform1f(tUni.uDaylight, game.daylight);
+    game.gl.uniform1f(tUni.uUnderwater,cameraInWater?1:0);
     game.gl.uniform3f(tUni.uSunDir, game.sunDirection[0], game.sunDirection[1], game.sunDirection[2]);
-    game.gl.uniform3f(tUni.uFogColor, game.fogR, game.fogG, game.fogB);
+    game.gl.uniform3f(tUni.uFogColor,game.renderFogColor[0],game.renderFogColor[1],game.renderFogColor[2]);
     game.gl.activeTexture(game.gl.TEXTURE0);
     game.gl.bindTexture(game.gl.TEXTURE_2D, game.atlasTexture);
     game.gl.uniform1i(tUni.uAtlas, 0);
@@ -221,6 +227,7 @@ function render(now) {
 
     // Render water with blending
     game.gl.enable(game.gl.BLEND);
+    game.gl.disable(game.gl.CULL_FACE);
     game.gl.blendFunc(game.gl.SRC_ALPHA, game.gl.ONE_MINUS_SRC_ALPHA);
     game.gl.depthMask(false);
 
@@ -228,9 +235,9 @@ function render(now) {
     game.gl.uniformMatrix4fv(wUni.uVP, false, vpMatrix);
     game.gl.uniform3f(wUni.uCamPos, camX, camY, camZ);
     game.gl.uniform1f(wUni.uDaylight, game.daylight);
+    game.gl.uniform1f(wUni.uUnderwater,cameraInWater?1:0);
     game.gl.uniform1f(wUni.uTime, game.gameTime);
-    const cameraInWater = getBlock(Math.floor(camX), Math.floor(camY), Math.floor(camZ)) === WATER;
-    game.gl.uniform3f(wUni.uFogColor, cameraInWater ? 0.72 : game.fogR, cameraInWater ? 0.25 : game.fogG, cameraInWater ? 0.52 : game.fogB);
+    game.gl.uniform3f(wUni.uFogColor,game.renderFogColor[0],game.renderFogColor[1],game.renderFogColor[2]);
     game.gl.activeTexture(game.gl.TEXTURE0);
     game.gl.bindTexture(game.gl.TEXTURE_2D, game.atlasTexture);
     game.gl.uniform1i(wUni.uAtlas, 0);
@@ -239,6 +246,7 @@ function render(now) {
         game.gl.bindVertexArray(mesh.waterVao);
         game.gl.drawArrays(game.gl.TRIANGLES, 0, mesh.waterVertCount);
     }
+    game.gl.enable(game.gl.CULL_FACE);
 
     // Render clouds
     game.gl.useProgram(cloudProgram);
@@ -308,7 +316,8 @@ function render(now) {
         const debugEl = document.getElementById('debug-info');
         const modeLabel = game.flyMode ? ' | Flying' : '';
         const saveLabel = game.saveErrored ? ' | ! Save storage full' : '';
-        debugEl.textContent = `FPS: ${fps} | Pos: ${game.player.x.toFixed(1)}, ${game.player.y.toFixed(1)}, ${game.player.z.toFixed(1)} | Biome: ${['Forest','Mountains','Deep Dark','Plains','Beach'][getBiome(Math.floor(game.player.x), Math.floor(game.player.z))]} | Chunks: ${visibleOpaqueChunks.length}/${game.chunkMeshes.size} | ${timeLabel}${modeLabel}${saveLabel}`;
+        const physicsLabel=game.player.inWater?'Swimming':game.player.onGround?'Grounded':'Airborne';
+        debugEl.textContent = `FPS: ${fps} | Pos: ${game.player.x.toFixed(1)}, ${game.player.y.toFixed(1)}, ${game.player.z.toFixed(1)} | ${physicsLabel} ${game.player.vy.toFixed(1)} vy | Biome: ${['Forest','Mountains','Deep Dark','Plains','Beach'][getBiome(Math.floor(game.player.x), Math.floor(game.player.z))]} | Chunks: ${visibleOpaqueChunks.length}/${game.chunkMeshes.size} | ${timeLabel}${modeLabel}${saveLabel}`;
     }
 }
 

@@ -1,5 +1,7 @@
 'use strict';
 
+const BLOCK_LIGHT_RADIUS=12;
+
 // ====== WORLD DATA ======
 // Bit-packed integer key — cheaper than string concat in the hot
 // getBlock/setBlock path. WORLD_CX/WORLD_CZ are 16, so cx,cz each fit
@@ -48,7 +50,7 @@ function updateLightSource(x, y, z, blockId) {
     if(entry && entry.emission > 0) game.lightSources.set(key, entry.emission);
     else game.lightSources.delete(key);
     if(!game.worldLoaded) return;
-    const radius = 8;
+    const radius = BLOCK_LIGHT_RADIUS;
     for(let cz = Math.max(0, (z - radius) >> 4); cz <= Math.min(WORLD_CZ - 1, (z + radius) >> 4); cz++) {
         for(let cx = Math.max(0, (x - radius) >> 4); cx <= Math.min(WORLD_CX - 1, (x + radius) >> 4); cx++) {
             game.dirtyChunks.add(chunkKey(cx, cz));
@@ -101,8 +103,8 @@ function getBlockLightAt(x, y, z) {
     for(const [key, emission] of game.lightSources) {
         const parts = key.split(',');
         const distance = Math.abs(x - Number(parts[0])) + Math.abs(y - Number(parts[1])) + Math.abs(z - Number(parts[2]));
-        if(distance > 8) continue;
-        strongest = Math.max(strongest, emission * Math.max(0, 1 - distance / 9));
+        if(distance > BLOCK_LIGHT_RADIUS) continue;
+        strongest = Math.max(strongest,CandyCore.attenuateVoxelLight(emission,distance,BLOCK_LIGHT_RADIUS));
         if(strongest >= 0.95) break;
     }
     return strongest;
