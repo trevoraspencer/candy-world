@@ -1,6 +1,5 @@
 {
-  "score_pipeline_ms_per_chunk": 1856.685,
-  "chunks_per_sec": 0.5385943226772447,
-  "updatedAt": "2026-07-31T00:39:13Z",
-  "note": "Mac baseline on Apple M1 MacBook Air (16 GB)"
+  "score_pipeline_ms_per_chunk": 233.405,
+  "chunks_per_sec": 4.28,
+  "updatedAt": "2026-07-31T01:01:17.425Z"
 }
