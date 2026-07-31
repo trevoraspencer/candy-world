@@ -132,13 +132,17 @@ function faceTile(id,faceType,wx,y,wz){
     else if(id===32)tile=GUMDROP_TILE_VARIANTS[variant];
     return tile;
 }
-function mesh(data,cx,cz){
+function mesh(data,cx,cz,opaqueCapacity=327680,waterCapacity=40960){
     const tileSize=1/16,inset=.5/256,span=tileSize-1/256,ox=cx*16,oz=cz*16;
     // Emit into preallocated typed arrays and return a subarray view, avoiding
     // per-vertex number boxing and the final Float32Array(array) copy. Output
     // is float-for-float identical to the push-based version (same values, same
     // per-face order); the harness hashes by .length so the view matches.
-    const opaque=new Float32Array(327680),water=new Float32Array(40960);let oP=0,wP=0;
+    // Natural chunks fit the initial buffers. If persisted player edits expose
+    // more faces, the counters still capture the exact required sizes after
+    // out-of-bounds writes are ignored, so retry once without slowing the hot
+    // face loop with a capacity check.
+    const opaque=new Float32Array(opaqueCapacity),water=new Float32Array(waterCapacity);let oP=0,wP=0;
     for(let y=0;y<64;y++)for(let z=0;z<16;z++)for(let x=0;x<16;x++){
         const id=data[index(x,y,z)];
         if(id===AIR||!TILES[id])continue;
@@ -169,6 +173,7 @@ function mesh(data,cx,cz){
             }
         }
     }
+    if(oP>opaque.length||wP>water.length)return mesh(data,cx,cz,Math.max(oP,opaque.length),Math.max(wP,water.length));
     return{opaque:opaque.subarray(0,oP),water:water.subarray(0,wP)};
 }
 self.onmessage=event=>{const {cx,cz,seed,version,type,revision}=event.data;game.worldSeed=seed;game.generatorVersion=version;if(type==='mesh'){const data=new Uint8Array(event.data.data),geometry=mesh(data,cx,cz);self.postMessage({type:'mesh',cx,cz,revision,opaque:geometry.opaque,water:geometry.water},[geometry.opaque.buffer,geometry.water.buffer]);return;}const data=decorateProps(decorate(decorateUnderground(generate(cx,cz),cx,cz),cx,cz),cx,cz);self.postMessage({type:'terrain',cx,cz,data},[data.buffer]);};
