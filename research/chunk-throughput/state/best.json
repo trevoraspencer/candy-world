@@ -1,6 +1,5 @@
 {
-  "score_pipeline_ms_per_chunk": 1824.485,
-  "chunks_per_sec": 0.55,
-  "updatedAt": "2026-07-31T00:20:00Z",
-  "note": "official harness baseline at commit a14eb69 (unoptimized pipeline)"
+  "score_pipeline_ms_per_chunk": 145.895,
+  "chunks_per_sec": 6.85,
+  "updatedAt": "2026-07-31T02:17:58.680Z"
 }

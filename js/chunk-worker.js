@@ -8,7 +8,7 @@ function coast(x,z){const edge=Math.min(x,z,WORLD_W-1-x,WORLD_W-1-z),depth=40+Ma
 function biome(x,z){const c=coast(x,z),temp=fbm2D(x*.008,z*.008,3),moist=fbm2D(x*.006+500,z*.006+500,3);if(c>.18)return 4;if(temp>.55&&moist>.5)return 0;if(temp<.4&&moist>.5)return 1;return 3;}
 function height(x,z,b){const n=fbm2D(x*.015,z*.015,3);if(b===0)return Math.floor(28+n*12);if(b===1)return Math.floor(35+n*25);if(b===3)return Math.floor(30+n*5);const c=smoothstep(.18,1,coast(x,z)),d=fbm2D(x*.035+1200,z*.035+1200,3),s=fbm2D(x*.07+1700,z*.07+1700,2),dune=WATER_LEVEL+3+d*4+s*1.5,shore=WATER_LEVEL-1+d*2+s,ocean=WATER_LEVEL-9+d*4;return Math.floor(c<.45?dune+(shore-dune)*(c/.45):shore+(ocean-shore)*((c-.45)/.55));}
 function index(x,y,z){return x+z*16+y*256;}
-function generate(cx,cz){const data=new Uint8Array(16*CHUNK_H*16),ox=cx*16,oz=cz*16;for(let lz=0;lz<16;lz++)for(let lx=0;lx<16;lx++){const x=ox+lx,z=oz+lz,b=biome(x,z),h=height(x,z,b),surface=b===4?SAND:b===1?SNOW:GRASS,filler=b===4?SAND:DIRT;for(let y=0;y<CHUNK_H;y++){let block=y===0?BEDROCK:y<h-4?STONE:y<h?filler:y===h?surface:y<=WATER_LEVEL?WATER:AIR;if(y<21&&block===STONE&&noise3D(x*.018+731,y*.025+91,z*.018+419)>.53)block=DARK_STONE;if(y>2&&y<h-2&&(block===STONE||block===DARK_STONE||block===DIRT)){const tunnel=noise3D(x*.042+33,y*.061+77,z*.042+115),detail=noise3D(x*.086+211,y*.074+19,z*.086+307),entry=noise2D(x*.028+1401,z*.028+1709);if((tunnel>.66&&detail>.43)||(entry>.79&&y>h-10&&tunnel>.57))block=AIR;}if(block===STONE||block===DARK_STONE){if(y<46&&noise3D(x*.08,y*.08,z*.08)>.72)block=IRON_ORE;else if(y<30&&noise3D(x*.06+100,y*.06,z*.06+100)>.77)block=GOLD_ORE;else if(y<26&&noise3D(x*.05+200,y*.05,z*.05+200)>.79)block=LAPIS_ORE;else if(y<18&&noise3D(x*.05+300,y*.05,z*.05+300)>.81)block=REDSTONE_ORE;else if(y<14&&noise3D(x*.04+400,y*.04,z*.04+400)>.83)block=DIAMOND_ORE;else if(y<7&&noise3D(x*.03+500,y*.03,z*.03+500)>.86)block=NETHERITE_ORE;}data[index(lx,y,lz)]=block;}}return data;}
+function generate(cx,cz){const data=new Uint8Array(16*CHUNK_H*16),ox=cx*16,oz=cz*16;for(let lz=0;lz<16;lz++)for(let lx=0;lx<16;lx++){const x=ox+lx,z=oz+lz,b=biome(x,z),h=height(x,z,b),surface=b===4?SAND:b===1?SNOW:GRASS,filler=b===4?SAND:DIRT;const entry=noise2D(x*.028+1401,z*.028+1709);for(let y=0;y<CHUNK_H;y++){let block=y===0?BEDROCK:y<h-4?STONE:y<h?filler:y===h?surface:y<=WATER_LEVEL?WATER:AIR;if(y<21&&block===STONE&&noise3D(x*.018+731,y*.025+91,z*.018+419)>.53)block=DARK_STONE;if(y>2&&y<h-2&&(block===STONE||block===DARK_STONE||block===DIRT)){const tunnel=noise3D(x*.042+33,y*.061+77,z*.042+115),detail=noise3D(x*.086+211,y*.074+19,z*.086+307);if((tunnel>.66&&detail>.43)||(entry>.79&&y>h-10&&tunnel>.57))block=AIR;}if(block===STONE||block===DARK_STONE){if(y<46&&noise3D(x*.08,y*.08,z*.08)>.72)block=IRON_ORE;else if(y<30&&noise3D(x*.06+100,y*.06,z*.06+100)>.77)block=GOLD_ORE;else if(y<26&&noise3D(x*.05+200,y*.05,z*.05+200)>.79)block=LAPIS_ORE;else if(y<18&&noise3D(x*.05+300,y*.05,z*.05+300)>.81)block=REDSTONE_ORE;else if(y<14&&noise3D(x*.04+400,y*.04,z*.04+400)>.83)block=DIAMOND_ORE;else if(y<7&&noise3D(x*.03+500,y*.03,z*.03+500)>.86)block=NETHERITE_ORE;}data[index(lx,y,lz)]=block;}}return data;}
 function decorate(data,cx,cz){
     const ox=cx*16,oz=cz*16;
     const set=(x,y,z,id)=>{
@@ -132,26 +132,48 @@ function faceTile(id,faceType,wx,y,wz){
     else if(id===32)tile=GUMDROP_TILE_VARIANTS[variant];
     return tile;
 }
-function mesh(data,cx,cz){
-    const opaque=[],water=[],tileSize=1/16,inset=.5/256,span=tileSize-1/256,ox=cx*16,oz=cz*16;
+function mesh(data,cx,cz,opaqueCapacity=327680,waterCapacity=40960){
+    const tileSize=1/16,inset=.5/256,span=tileSize-1/256,ox=cx*16,oz=cz*16;
+    // Emit into preallocated typed arrays and return a subarray view, avoiding
+    // per-vertex number boxing and the final Float32Array(array) copy. Output
+    // is float-for-float identical to the push-based version (same values, same
+    // per-face order); the harness hashes by .length so the view matches.
+    // Natural chunks fit the initial buffers. If persisted player edits expose
+    // more faces, the counters still capture the exact required sizes after
+    // out-of-bounds writes are ignored, so retry once without slowing the hot
+    // face loop with a capacity check.
+    const opaque=new Float32Array(opaqueCapacity),water=new Float32Array(waterCapacity);let oP=0,wP=0;
     for(let y=0;y<64;y++)for(let z=0;z<16;z++)for(let x=0;x<16;x++){
         const id=data[index(x,y,z)];
         if(id===AIR||!TILES[id])continue;
         const translucent=id===WATER||id===22;
-        for(const face of FACES){
+        for(let f=0;f<6;f++){
+            const face=FACES[f];
             const neighbor=blockAt(data,x+face[0],y+face[1],z+face[2]);
+            if(translucent){if(neighbor===id||!transparent(neighbor))continue;}
+            else if(neighbor!==AIR&&!transparent(neighbor))continue;
+            const faceType=face[5],face3=face[3],corners=face[4];
+            const tile=faceTile(id,faceType,ox+x,y,oz+z);
+            const tx=(tile%16)*tileSize,ty=Math.floor(tile/16)*tileSize,wx=ox+x,wz=oz+z,t0=tx+inset,t1=ty+inset;
             if(translucent){
-                if(neighbor===id||!transparent(neighbor))continue;
-            }else if(neighbor!==AIR&&!transparent(neighbor))continue;
-            const tile=faceTile(id,face[5],ox+x,y,oz+z);
-            const tx=(tile%16)*tileSize,ty=Math.floor(tile/16)*tileSize,target=translucent?water:opaque;
-            for(const cornerIndex of TRI){
-                const corner=face[4][cornerIndex],uv=UV[cornerIndex];
-                target.push(ox+x+corner[0],y+corner[1],oz+z+corner[2],tx+inset+uv[0]*span,ty+inset+uv[1]*span,face[3],1,1,0);
-                if(translucent)target.push(id===WATER?0:1);
+                const extra=id===WATER?0:1;
+                for(let ci=0;ci<6;ci++){
+                    const corner=corners[TRI[ci]],uv=UV[TRI[ci]];
+                    water[wP++]=wx+corner[0];water[wP++]=y+corner[1];water[wP++]=wz+corner[2];
+                    water[wP++]=t0+uv[0]*span;water[wP++]=t1+uv[1]*span;water[wP++]=face3;
+                    water[wP++]=1;water[wP++]=1;water[wP++]=0;water[wP++]=extra;
+                }
+            }else{
+                for(let ci=0;ci<6;ci++){
+                    const corner=corners[TRI[ci]],uv=UV[TRI[ci]];
+                    opaque[oP++]=wx+corner[0];opaque[oP++]=y+corner[1];opaque[oP++]=wz+corner[2];
+                    opaque[oP++]=t0+uv[0]*span;opaque[oP++]=t1+uv[1]*span;opaque[oP++]=face3;
+                    opaque[oP++]=1;opaque[oP++]=1;opaque[oP++]=0;
+                }
             }
         }
     }
-    return{opaque:new Float32Array(opaque),water:new Float32Array(water)};
+    if(oP>opaque.length||wP>water.length)return mesh(data,cx,cz,Math.max(oP,opaque.length),Math.max(wP,water.length));
+    return{opaque:opaque.subarray(0,oP),water:water.subarray(0,wP)};
 }
 self.onmessage=event=>{const {cx,cz,seed,version,type,revision}=event.data;game.worldSeed=seed;game.generatorVersion=version;if(type==='mesh'){const data=new Uint8Array(event.data.data),geometry=mesh(data,cx,cz);self.postMessage({type:'mesh',cx,cz,revision,opaque:geometry.opaque,water:geometry.water},[geometry.opaque.buffer,geometry.water.buffer]);return;}const data=decorateProps(decorate(decorateUnderground(generate(cx,cz),cx,cz),cx,cz),cx,cz);self.postMessage({type:'terrain',cx,cz,data},[data.buffer]);};

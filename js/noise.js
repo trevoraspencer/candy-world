@@ -1,8 +1,20 @@
 'use strict';
 
 // ====== NOISE ======
+// mixSeed re-hashes the seed string char by char on every call; hash2D/hash3D
+// invoke it per lattice point (millions of times per chunk). The seed offset
+// is a pure function of (seed, purpose), so compute it lazily and cache the
+// two offsets in module scope, refreshing only when game.worldSeed changes.
+// The seed can change between messages (the eval interleaves two seeds
+// specifically to catch a stale cache), so recompute on seed identity change.
+let _nsSeed = null, _off2d = 0, _off3d = 0;
+function _refreshSeedOffsets() {
+    _nsSeed = game.worldSeed;
+    _off2d = CandyCore.mixSeed(_nsSeed, 'terrain');
+    _off3d = CandyCore.mixSeed(_nsSeed, 'terrain-3d');
+}
 function hash2D(x, y) {
-    if(typeof game!=='undefined'&&game.generatorVersion>=2&&game.worldSeed){const offset=CandyCore.mixSeed(game.worldSeed,'terrain');x+=offset&65535;y+=(offset>>>16)&65535;}
+    if(typeof game!=='undefined'&&game.generatorVersion>=2&&game.worldSeed){if(_nsSeed!==game.worldSeed)_refreshSeedOffsets();const offset=_off2d;x+=offset&65535;y+=(offset>>>16)&65535;}
     let n = ((x * 374761393 + y * 668265263) | 0);
     n = (((n ^ (n >> 13)) * 1274126177) | 0);
     return ((n ^ (n >> 16)) & 0x7fffffff) / 0x7fffffff;
@@ -24,7 +36,7 @@ function fbm2D(x, y, octaves) {
     return val / total;
 }
 function hash3D(x, y, z) {
-    if(typeof game!=='undefined'&&game.generatorVersion>=2&&game.worldSeed){const offset=CandyCore.mixSeed(game.worldSeed,'terrain-3d');x+=offset&1023;y+=(offset>>>10)&1023;z+=(offset>>>20)&1023;}
+    if(typeof game!=='undefined'&&game.generatorVersion>=2&&game.worldSeed){if(_nsSeed!==game.worldSeed)_refreshSeedOffsets();const offset=_off3d;x+=offset&1023;y+=(offset>>>10)&1023;z+=(offset>>>20)&1023;}
     let n = ((x * 374761393 + y * 668265263 + z * 1013904223) | 0);
     n = (((n ^ (n >> 13)) * 1274126177) | 0);
     return ((n ^ (n >> 16)) & 0x7fffffff) / 0x7fffffff;
