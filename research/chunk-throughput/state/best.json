@@ -1,6 +1,6 @@
 {
-  "score_pipeline_ms_per_chunk": 1824.485,
-  "chunks_per_sec": 0.55,
-  "updatedAt": "2026-07-31T00:20:00Z",
-  "note": "official harness baseline at commit a14eb69 (unoptimized pipeline)"
+  "score_pipeline_ms_per_chunk": 1856.685,
+  "chunks_per_sec": 0.5385943226772447,
+  "updatedAt": "2026-07-31T00:39:13Z",
+  "note": "Mac baseline on Apple M1 MacBook Air (16 GB)"
 }
